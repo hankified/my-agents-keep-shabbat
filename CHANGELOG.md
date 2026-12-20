@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+
+- Preview one advisory instruction change and detect common workspace markers. Keep existing file permissions and reject unsafe targets, conflicting edits and ambiguous rollback.
+- Add local `reconcile` reporting for the last completed buffered window. Separate scheduled work, queue state, worker receipts, reported execution intervals and unknown external activity.
+- Preserve the policy format, offline calendar checks and zero runtime dependencies. Existing queues gain an event table on writable open. Historical evidence may be incomplete.
+
 ## 1.2.0
 
 - Cross-check requested Hebrew holidays, consecutive days and the final refresh buffer. Refresh requires a valid existing policy.
