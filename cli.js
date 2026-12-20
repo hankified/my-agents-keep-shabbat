@@ -29,6 +29,7 @@ shabbat-guard queue-add --id job-1 --due 2027-01-01T12:00:00Z --max-minutes 10
 shabbat-guard queue-plan [--spacing-minutes 5]
 shabbat-guard queue-run --id job-1 -- node task.js
 shabbat-guard queue-resolve --id job-1 --resolution retry|done
+shabbat-guard reconcile [--queue path]
 shabbat-guard queue-list
 shabbat-guard shalom
 shabbat-guard uninstall (remove managed agent instructions; retain policy and queue)`;
@@ -176,15 +177,19 @@ async function main(argv) {
     const entries=planOccurrences(policy,JSON.parse(readFileSync(values.occurrences,'utf8')),{spacingMinutes});
     print(entries);return entries.some(e=>e.decision==='unknown')?78:0;
   }
-  if(['queue-add','queue-plan','queue-run','queue-list','queue-resolve'].includes(cmd)){
-    const allowed={ 'queue-add':['id','due','max-minutes'],'queue-plan':['spacing-minutes'],'queue-run':['id'],'queue-list':[],'queue-resolve':['id','resolution']}[cmd];
+  if(['reconcile','queue-add','queue-plan','queue-run','queue-list','queue-resolve'].includes(cmd)){
+    const allowed={reconcile:[], 'queue-add':['id','due','max-minutes'],'queue-plan':['spacing-minutes'],'queue-run':['id'],'queue-list':[],'queue-resolve':['id','resolution']}[cmd];
     if(Object.keys(values).some(k=>!['policy','queue',...allowed].includes(k))||(!['queue-run'].includes(cmd)&&child.length))throw Error('Invalid queue options');
     const policy=JSON.parse(readFileSync(path,'utf8')),outcome=decide(policy);
     // No queue mutation or DB open during a protected or unknown window.
     if(outcome.decision!=='allow'){print(outcome);return outcome.decision==='defer'?75:78;}
     if(['queue-run','queue-resolve','queue-add'].includes(cmd)&&!values.id)throw Error('--id is required');
     if(cmd==='queue-run'&&!child.length)throw Error('queue-run needs a command after --');
-    const {Queue}=await import('./queue.js');
+    const {Queue,reconcile}=await import('./queue.js');
+    if(cmd==='reconcile'){
+      print(reconcile(resolve(values.queue||'.shabbat-queue.sqlite'),policy));
+      return 0;
+    }
     const q=new Queue(resolve(values.queue||'.shabbat-queue.sqlite'));
     try {
       if(cmd==='queue-add'){if(!values.due||!/(Z|[+-]\d{2}:\d{2})$/.test(values.due))throw Error('Due must have UTC offset');print(q.enqueue({id:values.id,due:values.due,duration:number(values['max-minutes'])}));return 0;}
@@ -196,7 +201,9 @@ async function main(argv) {
       // Recheck immediately before executing and never rerun ambiguous claims automatically.
       const again=decide(policy,new Date(),claim.duration);
       if(again.decision!=='allow'){q.finish(values.id,claim.token,false,'Window changed before launch; review');print(again);return 78;}
+      const started=Date.now();
       const result=spawnSync(child[0],child.slice(1),{stdio:'inherit',shell:false,timeout:claim.duration*60000,killSignal:'SIGKILL',env:{...process.env,SHABBAT_TASK_ID:values.id}});
+      if(result.pid>0)q.recordExecution(values.id,started,Date.now(),'wrapper');
       q.finish(values.id,claim.token,!result.error&&!result.signal&&result.status===0,result.error?.message||result.signal||String(result.status));
       return result.error||result.signal?1:result.status??1;
     } finally{q.close();}
