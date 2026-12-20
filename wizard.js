@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+import {decide} from './guard.js';
+import {searchCities} from './cities.js';
+const line='────────────────────────────────────────';
+const CANCEL=Symbol('cancel');
+export async function runWizard({ask,write=console.log,lookup=searchCities,fetchPolicy,install,now=()=>new Date(),existingFiles=[]}) {
+  async function input(prompt) {
+    const answer=await ask(prompt);
+    if(answer===undefined||answer===null||/^q(uit)?$/i.test(answer.trim()))throw CANCEL;
+    return answer.trim();
+  }
+  async function choice(prompt,choices,defaultValue) {
+    for(;;) {
+      const answer=await input(prompt);
+      if(!answer&&defaultValue!==undefined)return defaultValue;
+      if(choices.includes(answer))return answer;
+      write('  Please choose '+choices.join(' / ')+'.');
+    }
+  }
+  async function minutes(prompt,defaultValue,min,max) {
+    for(;;){
+      const value=await input(prompt+' ['+defaultValue+']: ');
+      if(!value)return defaultValue;
+      if(/^\d+$/.test(value)&&Number(value)>=min&&Number(value)<=max)return Number(value);
+      write('  Enter a whole number from '+min+' to '+max+'.');
+    }
+  }
+  try {
+    write('\n'+line+'\n  My Agents Keep Shabbat\n  שבתות וימים טובים\n  Made with purpose by Hankified\n'+line+'\n  Technology should adapt to Jewish life.\n  Type q at any prompt to cancel. Nothing is written before approval.\n');
+    let location,options;
+    for(;;){
+      const query=await input('City or US ZIP (or GeoNames ID as id:123): ');
+      if(/^\d{5}$/.test(query)){options={zip:query};location={name:'US ZIP '+query};break;}
+      if(/^id:\d+$/.test(query)){options={geonameid:query.slice(3)};location={name:'GeoNames '+options.geonameid};break;}
+      const matches=lookup(query);
+      if(!matches.length){write('  No match. Try a nearby city, US ZIP, or known GeoNames ID.');continue;}
+      matches.forEach((c,i)=>write('  '+(i+1)+'. '+[c.name,c.region,c.country].filter(Boolean).join(', ')+' · '+c.timezone));
+      const picked=await choice('Choose a city (0 to search again): ',['0',...matches.map((_,i)=>String(i+1))]);
+      if(picked==='0')continue;
+      location=matches[Number(picked)-1];options={geonameid:location.id};break;
+    }
+    write('\nCalendar tradition\n  1. Diaspora\n  2. Israel');
+    options.israel=(await choice('Choose 1 or 2 (explicit selection): ',options.zip?['1']:['1','2']))==='2';
+    write('\nCandle lighting: use provider local default or your approved custom offset.');
+    if(await choice('1. Local default  2. Custom [1]: ',['1','2'],'1')==='2')options.candles=await minutes('Minutes before sunset',18,1,120);
+    write('\nHavdalah: choose your approved minhag. No setting is a halachic ruling.');
+    const end=await choice('1. Nightfall (8.5°)  2. 72 minutes after sunset  3. Custom minutes [1]: ',['1','2','3'],'1');
+    if(end==='2')options.havdalah=72;
+    if(end==='3')options.havdalah=await minutes('Minutes after sunset',42,1,180);
+    options.before=await minutes('Additional minutes before candle lighting',30,0,180);
+    options.after=await minutes('Additional minutes after Havdalah',15,0,180);
+    write('\nAgent instructions (advisory, not a scheduler):\n  1. AGENTS.md'+(existingFiles.includes('AGENTS.md')?' (exists; append only)':'')+'\n  2. CLAUDE.md'+(existingFiles.includes('CLAUDE.md')?' (exists; append only)':'')+'\n  3. Policy only');
+    const target=await choice('Choose [1]: ',['1','2','3'],'1');
+    const agentFile=target==='1'?'AGENTS.md':target==='2'?'CLAUDE.md':null;
+    write('\nThe selected location ID/ZIP will be sent to Hebcal for calendar times. No telemetry.');
+    if(await choice('Fetch calendar and preview? [y/N]: ',['y','Y','n','N'],'n').then(v=>v.toLowerCase())!=='y')throw CANCEL;
+    const policy=await fetchPolicy(options,now());
+    const outcome=decide(policy,now());
+    if(outcome.decision!=='allow')throw Error('Setup blocked: '+outcome.reason);
+    const next=policy.windows.find(w=>Date.parse(w.start)-options.before*60000>now().getTime());
+    const fmt=new Intl.DateTimeFormat('en-US',{timeZone:location.timezone||'UTC',dateStyle:'full',timeStyle:'short'});
+    write('\n'+line+'\n  Review your observance policy\n'+line);
+    write('Location: '+[location.name,location.region,location.country].filter(Boolean).join(', '));
+    write('Calendar: '+(options.israel?'Israel':'Diaspora')+' · Shabbat + all work-prohibited Yom Tov (not Chol Hamoed)');
+    write('Candle lighting: '+(options.candles??'local default')+' · Havdalah: '+(options.havdalah??'8.5° nightfall'));
+    write('Buffers: '+options.before+' min before / '+options.after+' min after');
+    if(next)write('Next blackout ('+(location.timezone||'UTC')+'): '+fmt.format(new Date(Date.parse(next.start)-options.before*60000))+' → '+fmt.format(new Date(Date.parse(next.end)+options.after*60000)));
+    write('Coverage through: '+policy.coverageEnd+'\nFiles: .shabbat-policy.json'+(agentFile?', '+agentFile:'')+'\nExisting schedules and tasks: unchanged. Native scheduler integration required for zero invocations.');
+    if(await choice('Install this policy? [y/N]: ',['y','Y','n','N'],'n').then(v=>v.toLowerCase())!=='y')throw CANCEL;
+    await install(policy,agentFile);
+    write('\n  Policy installed. שבת שלום ומבורך\n  Next: connect and test your native scheduler.\n  https://github.com/hankified/my-agents-keep-shabbat\n');
+    return 0;
+  }catch(e){if(e===CANCEL){write('\nSetup cancelled. No files changed.');return 0;}throw e;}
+}

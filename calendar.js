@@ -71,6 +71,7 @@ export async function fetchPolicy(options, now=new Date(), fetcher=fetch) {
   const payload=await response.json();
   if(!payload.location?.tzid)throw Error('Calendar location or timezone missing');
   if(options.zip && payload.location.zip!==options.zip)throw Error('Calendar location does not match requested ZIP');
+  if(options.geonameid && String(payload.location.geonameid)!==String(options.geonameid))throw Error('Calendar location does not match requested GeoNames ID');
   const policy=importHebcal(payload,options);
   if(Date.parse(policy.coverageStart)>now.getTime()||Date.parse(policy.coverageEnd)<now.getTime()+30*DAY) throw Error('Calendar does not cover the present and next 30 days');
   return policy;

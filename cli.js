@@ -6,10 +6,14 @@ import {spawnSync} from 'node:child_process';
 import {parseArgs} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
+import {createInterface} from 'node:readline';
+import {runWizard} from './wizard.js';
 import {planOccurrences} from './planner.js';
 import {decide,validate} from './guard.js';
 import {fetchPolicy} from './calendar.js';
 const help=`My Agents Keep Shabbat | Hankified
+my-agents-keep-shabbat (interactive setup in a terminal)
+shabbat-guard setup (same interactive setup)
 shabbat-guard init --zip 10001 [--before 30 --after 15]
 shabbat-guard init --geonameid 281184 --israel [--candles 40 --havdalah 72]
 shabbat-guard init --calendar reviewed.json
@@ -45,24 +49,52 @@ function appendAgent(path) {
   }
   save(path,old+(old.endsWith('\n')?'\n':'\n\n')+block,true);
 }
+function installPolicy(policy,path,agentFile) {
+  validate(policy);
+  const outcome=decide(policy);
+  if(outcome.decision!=='allow')throw Error('Installation blocked: '+outcome.reason);
+  const agentPath=agentFile?resolve(agentFile):null;
+  if(agentPath===path)throw Error('Policy path and agent instruction path must differ');
+  save(path,JSON.stringify(policy,null,2)+'\n');
+  try {if(agentPath)appendAgent(agentPath);}
+  catch(error){unlinkSync(path);throw error;}
+  return outcome;
+}
+async function interactive() {
+  if(!process.stdin.isTTY||!process.stdout.isTTY)throw Error('Interactive setup requires a terminal. Use init with explicit flags for scripts.');
+  const path=resolve('.shabbat-policy.json');
+  if(existsSync(path))throw Error('Calendar already exists. Review it or use refresh explicitly.');
+  const rl=createInterface({input:process.stdin,output:process.stdout,terminal:true});
+  const lines=rl[Symbol.asyncIterator]();
+  rl.on('SIGINT',()=>rl.close());
+  try {
+    return await runWizard({ask:async prompt=>{process.stdout.write(prompt);const line=await lines.next();return line.done?null:line.value;},fetchPolicy,
+      existingFiles:['AGENTS.md','CLAUDE.md'].filter(f=>existsSync(f)),
+      install:(policy,agentFile)=>installPolicy(policy,path,agentFile)});
+  }finally{rl.close();}
+}
 const number=v=>v===undefined?undefined:/^\d+$/.test(v)?Number(v):NaN;
 const print=obj=>console.log(JSON.stringify(obj));
 async function main(argv) {
   const [cmd,...rest]=argv;
+  if((!cmd&&process.stdin.isTTY&&process.stdout.isTTY)||((cmd==='setup'||cmd==='init')&&!rest.length&&process.stdin.isTTY&&process.stdout.isTTY))return interactive();
+  if(cmd==='setup') {if(rest.length)throw Error('setup takes no arguments');return interactive();}
+  if(cmd==='--version'){console.log(JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version);return 0;}
   if(!cmd||cmd==='--help'||cmd==='help'){console.log(help);return 0;}
   if(cmd==='shalom'){if(rest.length)throw Error('shalom takes no arguments');console.log('שבת שלום ומבורך | A day of rest, by design. — Hankified');return 0;}
   if(cmd==='prompt'){if(rest.length)throw Error('prompt takes no arguments');console.log(agentText);return 0;}
   const split=rest.indexOf('--');
   const raw=split<0?rest:rest.slice(0,split),child=split<0?[]:rest.slice(split+1);
   const strings=['zip','geonameid','calendar','before','after','candles','havdalah','policy','agent-file','max-minutes','occurrences','queue','id','due','resolution'];
-  const {values}=parseArgs({args:raw,options:{...Object.fromEntries(strings.map(k=>[k,{type:'string'}])),israel:{type:'boolean'},diaspora:{type:'boolean'}},strict:true});
+  const {values}=parseArgs({args:raw,options:{...Object.fromEntries(strings.map(k=>[k,{type:'string'}])),israel:{type:'boolean'},diaspora:{type:'boolean'},'no-agent':{type:'boolean'}},strict:true});
   const path=resolve(values.policy||'.shabbat-policy.json');
   if(cmd==='init'||cmd==='refresh'){
-    if(child.length||Object.keys(values).some(k=>!['zip','geonameid','calendar','before','after','candles','havdalah','policy','agent-file','israel','diaspora'].includes(k)))throw Error('Invalid setup arguments');
+    if(child.length||Object.keys(values).some(k=>!['zip','geonameid','calendar','before','after','candles','havdalah','policy','agent-file','israel','diaspora','no-agent'].includes(k)))throw Error('Invalid setup arguments');
     if(values.israel&&values.diaspora)throw Error('Choose Israel or Diaspora, not both');
     if(values.geonameid&&!values.israel&&!values.diaspora)throw Error('Explicitly choose --israel or --diaspora');
     if(cmd==='init'&&existsSync(path))throw Error('Calendar already exists. Review it or use refresh explicitly.');
-    if(cmd==='refresh'&&values['agent-file'])throw Error('refresh only updates calendar');
+    if(values['no-agent']&&values['agent-file'])throw Error('Choose either --no-agent or --agent-file');
+    if(cmd==='refresh'&&(values['agent-file']||values['no-agent']))throw Error('refresh only updates calendar');
     if(cmd==='refresh'&&!existsSync(path))throw Error('No existing policy to refresh');
     if(values.calendar&&strings.filter(k=>!['calendar','policy','agent-file'].includes(k)).some(k=>values[k]!==undefined)||values.calendar&&(values.israel||values.diaspora))throw Error('Use either a reviewed calendar or provider options');
     if(cmd==='refresh'){
@@ -75,12 +107,8 @@ async function main(argv) {
     validate(policy);
     const outcome=decide(policy);
     if(outcome.decision!=='allow')throw Error('Do not install or refresh during a protected or uncovered window: '+outcome.reason);
-    if(cmd==='init') {
-      const agentPath=resolve(values['agent-file']||'AGENTS.md');
-      if(agentPath===path)throw Error('Policy path and agent instruction path must differ');
-      appendAgent(agentPath);
-    }
-    save(path,JSON.stringify(policy,null,2)+'\n',cmd==='refresh');
+    if(cmd==='init')installPolicy(policy,path,values['no-agent']?null:values['agent-file']||'AGENTS.md');
+    else save(path,JSON.stringify(policy,null,2)+'\n',true);
     print({status:'ready',policy:path,coverageEnd:policy.coverageEnd,decision:outcome.decision});return 0;
   }
 

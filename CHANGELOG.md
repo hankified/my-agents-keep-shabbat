@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 (2026-12-19)
+
+- Interactive setup with offline worldwide city search, explicit calendar tradition, minhag and buffer selection, and review before installation.
+- Canonical command `my-agents-keep-shabbat` plus compatible `shabbat-guard` alias.
+- AGENTS.md, CLAUDE.md or policy-only setup. No automatic scheduler changes.
+- GeoNames response ID verification and rollback of newly created policy if instructions cannot be appended.
+- npm registry publication pending owner authentication.
+
 ## 1.0.0 (2026-12-19)
 
 - Shabbat and full work-prohibited Yom Tov protection by default; explicit Israel/Diaspora choice for GeoNames.

@@ -1,9 +1,10 @@
 {
   "name": "my-agents-keep-shabbat",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Open observance-window policy and local execution guard for AI agents.",
   "type": "module",
   "bin": {
+    "my-agents-keep-shabbat": "./cli.js",
     "shabbat-guard": "./cli.js"
   },
   "exports": {
@@ -36,6 +37,10 @@
     "planner.js",
     "docs",
     "CONTRIBUTING.md",
-    "SECURITY.md"
+    "SECURITY.md",
+    "wizard.js",
+    "cities.js",
+    "data",
+    "CHANGELOG.md"
   ]
 }

@@ -10,7 +10,7 @@ Open observance-window policy, execution guard and durable scheduling reference 
 
 Made with purpose by [Hankified](https://hankified.com) · [Jewish Life](https://jewish.hankified.com) · [Shabbat7](https://shabbat7.com)
 
-![MIT License](https://img.shields.io/badge/license-MIT-blue) ![Version](https://img.shields.io/badge/version-1.0.0-blue) ![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)
+![MIT License](https://img.shields.io/badge/license-MIT-blue) ![Version](https://img.shields.io/badge/version-1.1.0-blue) ![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)
 
 </div>
 
@@ -18,7 +18,7 @@ Made with purpose by [Hankified](https://hankified.com) · [Jewish Life](https:/
 
 Agents should respect the boundaries of the people they serve. My Agents Keep Shabbat helps you precompute Shabbat and Yom Tov observance windows, keep tasks from starting during them, persist deferred jobs, and resume them with the original task identifiers. No account, subscription or analytics.
 
-**Version 1.0.0 — public reference implementation.** Local admission, queue and planner are tested. No third-party scheduler is automatically reconfigured. Public promotion and production certification remain on hold until the native scheduler pilot has passed.
+**Version 1.1.0 — public reference implementation.** Local admission, queue and planner are tested. No third-party scheduler is automatically reconfigured. Public promotion and production certification remain on hold until the native scheduler pilot has passed.
 
 ### Protected observances
 
@@ -39,15 +39,34 @@ This is a voluntary operational preference, not a halachic ruling or certificati
 
 ## Quick start
 
-Requires Node.js 22.13+ (Node 24 recommended), npm and an owner-approved calendar location. Run from the relevant project directory on a weekday outside protected windows. The following is a GitHub-hosted package, not an npm registry publication. Inspect the source before installing executable code.
+Requires Node.js 22.13+ (Node 24 recommended) and npm. Run from your project directory outside protected time. Inspect the source before running executable code.
+
+### Interactive setup
 
 ```sh
-npx --yes --package=https://github.com/hankified/my-agents-keep-shabbat/archive/74eb1c882b410f6820b7da4b0d750c41860fa348.tar.gz shabbat-guard init --zip 10001
+npx --yes --package=https://github.com/hankified/my-agents-keep-shabbat/archive/refs/heads/main.tar.gz my-agents-keep-shabbat
 ```
 
-This immutable v1.0.0 commit URL was tested from a clean directory with the live Hebcal service. It does not track mutable main. Replace the illustrative ZIP with your own chosen city or ZIP (not your exact address).
+The GitHub-hosted package is available now. The shorter registry command, `npx my-agents-keep-shabbat`, is planned but **not published to npm yet**. Use the GitHub command until the npm package is verified. Use an immutable reviewed commit for repeatable installs.
 
-The setup downloads code and fetches about 13 months of public calendar data from Hebcal. It validates dates and coverage, writes `.shabbat-policy.json` and appends a labeled block to `AGENTS.md` without replacing existing instructions. It stops if a calendar already exists. For a repeatable local installation, use the same reviewed URL with `npm install --global <approved-url>` (optional) or continue invoking the CLI via the pinned npx command. Never automatically install software during observance.
+The wizard walks through:
+
+1. Search for a city worldwide (34,298 bundled GeoNames entries), or enter a US ZIP or GeoNames ID. No address required.
+2. Explicitly choose Israel or Diaspora observance.
+3. Confirm candle lighting, Havdalah custom and extra safety buffers.
+4. Choose `AGENTS.md`, `CLAUDE.md`, or policy-only installation.
+5. Review the next protected window and calendar coverage, then confirm. Cancel at any prompt with `q`.
+
+The city search is offline. After approval, only the chosen location identifier is sent to Hebcal to fetch approximately 13 months of calendar data. The resulting policy is stored in `.shabbat-policy.json` and the chosen instruction file gets a labeled, appended block. Existing policy is never silently overwritten. No account, telemetry, scheduler changes or agent runs.
+
+After setup, **connect your native scheduler** using the [integration guide](docs/INTEGRATIONS.md). An instructions file alone does not guarantee zero invocations. For a terminal-less agent or automated provisioning, use explicit CLI arguments:
+
+```sh
+shabbat-guard init --zip 10001
+shabbat-guard init --zip 10001 --no-agent
+```
+
+`shabbat-guard` is the shorter command alias once installed. Or use the pinned npx invocation with arguments appended. The ZIP is illustrative, not required by the interactive wizard.
 
 For users outside the US, use a GeoNames ID and **explicitly** choose the Israel or Diaspora schedule:
 
@@ -62,7 +81,7 @@ Illustrative locations and minhagim, not recommendations. Default provider: loca
 shabbat-guard init --calendar reviewed-policy.json
 ```
 
-The calendar file stores timestamps and source, not the ZIP or city ID. The location is transmitted only to Hebcal on init/refresh. Review the approved times with your trusted community/rabbi and refresh outside observance before expiration. See [calendar spec](docs/SPEC.md).
+The calendar file stores timestamps and source, not the ZIP or city ID. Timing data can still reveal approximate location; keep local policy and queue files out of public repositories. The bundled city index is derived from [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [data attribution and rebuild instructions](data/README.md). The location is transmitted only to Hebcal on init/refresh. Review the approved times with your trusted community/rabbi and refresh outside observance before expiration. See [calendar spec](docs/SPEC.md).
 
 ## Enforce, don't just instruct
 
