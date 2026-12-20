@@ -48,3 +48,21 @@ SQLite is a single-host reference, not a distributed scheduler. Store it in a tr
 ## Rollback
 
 Stop dispatch first outside observance. Reconcile confirmed and uncertain tasks. Preserve the queue, policy, external event source and baseline schedule backup. Restore the approved baseline configuration and use uninstall only to remove the managed instructions. Recheck schedule timing before enabling any replacement.
+
+### Workspace hints and rollback
+
+Setup checks known names in the current project only. A marker is a hint, never proof of installation or instruction loading. Select one target. Existing text is preserved, with the proposed addition shown before confirmation. Use `uninstall --agent-file <same path>` outside observance to remove an intact block. Newly created files remain empty. Legacy separator whitespace is retained where ownership is uncertain. Keep a backup and avoid concurrent edits. Policy and queue stay local. Scripted init flags authorize writes directly.
+
+|Environment and official reference|Suggested choice and limits|
+|---|---|
+|[Codex](https://developers.openai.com/codex/guides/agents-md/), [Cursor](https://cursor.com/docs/context/rules), [Windsurf](https://docs.windsurf.com/windsurf/cascade/agents-md)|Share AGENTS.md where supported. The latter two documentation links now redirect to successor products. Check installed version and scope.|
+|[Claude Code](https://code.claude.com/docs/en/memory), [Gemini CLI](https://geminicli.com/docs/cli/gemini-md/)|CLAUDE.md or GEMINI.md respectively. Check existing imports first.|
+|[Copilot](https://docs.github.com/en/copilot/reference/custom-instructions-support)|.github/copilot-instructions.md when .github exists. Support varies by surface.|
+|[Continue](https://docs.continue.dev/customize/deep-dives/rules), [Aider](https://aider.chat/docs/usage/conventions.html)|Manually review .continue/rules or use aider --read AGENTS.md. No automatic tool configuration.|
+|Node or Python project|Manifest presence alone says nothing about an agent. Choose policy only and wrap the trusted executable with run.|
+
+These are advisory file choices or manual recipes, without certification of third-party agents. Admission, native one-shot triggers and durable recovery require separate integration.
+
+### SHABBAT.md
+
+[ShabbatMD](https://github.com/mitchellbernstein/shabbat.md) illustrates repository-local discovery. A filename or prose rule cannot establish time-bounded coverage, buffers, a complete holiday regime or whether read-only work is covered. Even this package ships its own advisory SHABBAT.md. Setup detects the name only and stops by default. Review conflicts with the owner before choosing independent setup. No automatic import or export. A future adapter would need explicit conventions, location, validity, complete intervals and lossless round-trip checks. Use the existing reviewed policy format today.

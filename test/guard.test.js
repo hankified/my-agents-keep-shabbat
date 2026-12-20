@@ -120,7 +120,7 @@ test('edited instructions block installation safely, uninstall retains policy an
   assert.equal(call(...init),0);
   assert.equal(call(...init),78);
   for(let i=0;i<2;i++)assert.equal(call('uninstall','--agent-file','CLAUDE.md'),0);
-  assert.equal(readFileSync(file,'utf8').trimEnd(),'Original instructions');
+  assert.equal(readFileSync(file,'utf8'),'Original instructions\r\n');
   assert.deepEqual(JSON.parse(readFileSync(path)),open);
   assert.equal(readFileSync(queue,'utf8'),'retained');
  }finally{rmSync(dir,{recursive:true,force:true});}

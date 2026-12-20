@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
-import {readFileSync,writeFileSync,existsSync,renameSync,unlinkSync} from 'node:fs';
-import {resolve} from 'node:path';
+import {readFileSync,writeFileSync,existsSync,lstatSync,renameSync,unlinkSync} from 'node:fs';
+import {resolve,dirname} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {parseArgs} from 'node:util';
 import {fileURLToPath} from 'node:url';
@@ -32,31 +32,41 @@ shabbat-guard queue-resolve --id job-1 --resolution retry|done
 shabbat-guard queue-list
 shabbat-guard shalom
 shabbat-guard uninstall (remove managed agent instructions; retain policy and queue)`;
-const agentText=readFileSync(new URL('./SHABBAT.md',import.meta.url),'utf8');
+const legacyText=readFileSync(new URL('./SHABBAT.md',import.meta.url),'utf8');
+const agentText=legacyText.replace('Made with purpose by [Hankified](https://hankified.com).','').trimEnd()+'\n';
 function save(path,contents,replace=false) {
   if(!replace){writeFileSync(path,contents,{flag:'wx',mode:0o600});return;}
   const tmp=path+'.'+randomUUID()+'.tmp';
   try {writeFileSync(tmp,contents,{flag:'wx',mode:0o600});renameSync(tmp,path);} finally {if(existsSync(tmp))unlinkSync(tmp);}
 }
-function appendAgent(path) {
-  const start='<!-- my-agents-keep-shabbat:v1:start -->',end='<!-- my-agents-keep-shabbat:v1:end -->';
-  const block=start+'\n'+agentText+'\n'+end+'\n';
-  if(!existsSync(path)){save(path,block);return;}
-  const old=readFileSync(path,'utf8');
-  if(old.includes(start)||old.includes(end)){
-    if(!old.includes(block))throw Error('Existing managed policy differs; review '+path+' manually');
-    return;
+const start='<!-- my-agents-keep-shabbat:v1:start -->\n';
+const end='\n<!-- my-agents-keep-shabbat:v1:end -->\n';
+const appended='\n\n<!-- my-agents-keep-shabbat:separator -->\n'+start+agentText+end;
+const blocks=[appended,start+legacyText+end,start+agentText+end];
+function inspectAgent(path) {
+  for(let parent=dirname(path);parent!==dirname(parent);parent=dirname(parent)){
+    if(lstatSync(parent).isSymbolicLink())throw Error('Choose a real instruction directory');
   }
-  save(path,old+(old.endsWith('\n')?'\n':'\n\n')+block,true);
+  const stat=lstatSync(path,{throwIfNoEntry:false});
+  if(!stat)return {old:null,addition:start+agentText+end};
+  if(!stat.isFile())throw Error('Expected a regular instruction file');
+  const bytes=readFileSync(path),old=bytes.toString();
+  if(!Buffer.from(old).equals(bytes)||old.includes('\0'))throw Error('Expected UTF-8 instructions');
+  const block=blocks.find(value=>old.includes(value));
+  if(old.replace(block??'','').includes('my-agents-keep-shabbat:'))
+    throw Error('Managed instructions edited or duplicated. Review manually.');
+  return {old,block,addition:block?'':appended};
 }
-function installPolicy(policy,path,agentFile) {
+function installPolicy(policy,path,agentFile,preview) {
   validate(policy);
   const outcome=decide(policy);
   if(outcome.decision!=='allow')throw Error('Installation blocked: '+outcome.reason);
   const agentPath=agentFile?resolve(agentFile):null;
   if(agentPath===path)throw Error('Policy path and agent instruction path must differ');
+  const plan=agentPath?inspectAgent(agentPath):null;
+  if(preview&&plan.old!==preview.old)throw Error('Instructions changed since preview. Restart setup.');
   save(path,JSON.stringify(policy,null,2)+'\n');
-  try {if(agentPath)appendAgent(agentPath);}
+  try {if(plan?.addition)save(agentPath,(plan.old??'')+plan.addition,plan.old!==null);}
   catch(error){unlinkSync(path);throw error;}
   return outcome;
 }
@@ -77,8 +87,10 @@ async function interactive() {
   rl.on('SIGINT',()=>rl.close());
   try {
     return await runWizard({ask:async prompt=>{process.stdout.write(prompt);const line=await lines.next();return line.done?null:line.value;},fetchPolicy,
-      existingFiles:['AGENTS.md','CLAUDE.md'].filter(f=>existsSync(f)),
-      install:(policy,agentFile)=>installPolicy(policy,path,agentFile)});
+      existingFiles:['AGENTS.md','CLAUDE.md','GEMINI.md','.github/copilot-instructions.md','SHABBAT.md','.cursor','.windsurf','.codex','.claude','.gemini','.continue','.aider.conf.yml','package.json','pyproject.toml','requirements.txt'].filter(f=>lstatSync(f,{throwIfNoEntry:false})),
+      github:lstatSync('.github',{throwIfNoEntry:false})?.isDirectory(),
+      preview:file=>inspectAgent(resolve(file)),
+      install:(policy,agentFile,preview)=>installPolicy(policy,path,agentFile,preview)});
   }finally{rl.close();}
 }
 const number=v=>v===undefined?undefined:/^\d+$/.test(v)?Number(v):NaN;
@@ -125,13 +137,9 @@ async function main(argv) {
     if(outcome.decision!=='allow')throw Error('Uninstall only outside covered observance');
     const agentPath=resolve(values['agent-file']||'AGENTS.md');
     if(!existsSync(agentPath)){print({status:'no-instructions',policyRetained:true,queueRetained:true});return 0;}
-    const contents=readFileSync(agentPath,'utf8');
-    const block='<!-- my-agents-keep-shabbat:v1:start -->\n'+agentText+'\n<!-- my-agents-keep-shabbat:v1:end -->\n';
-    if(!contents.includes(block)){
-      if(contents.includes('my-agents-keep-shabbat:v1:'))throw Error('Managed instructions edited; remove manually after review');
-      print({status:'no-instructions',policyRetained:true,queueRetained:true});return 0;
-    }
-    save(agentPath,contents.replace(block,''),true);
+    const {old,block}=inspectAgent(agentPath);
+    if(!block){print({status:'no-instructions',policyRetained:true,queueRetained:true});return 0;}
+    save(agentPath,old.replace(block,''),true);
     print({status:'instructions-removed',policyRetained:true,queueRetained:true});return 0;
   }
   const spacingMinutes=number(values['spacing-minutes'])??0;
