@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - Cross-check requested Hebrew holidays, consecutive days and the final refresh buffer. Refresh requires a valid existing policy.
 - Reject impossible provider and job dates, offset-free job strings and non-boolean queue completion results.
