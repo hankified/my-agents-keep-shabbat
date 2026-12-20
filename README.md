@@ -55,7 +55,7 @@ Requires Node.js 22.13+ (Node 24 recommended) and npm. Run from your project dir
 npx my-agents-keep-shabbat
 ```
 
-One command, one guided setup. npm may prompt you to approve the initial package download. For a reproducible install, pin the version: `npx my-agents-keep-shabbat@1.2.0`. The package requires a compatible Node.js runtime and a terminal for the wizard.
+One command, one guided setup. npm may prompt you to approve the initial package download. For a reproducible install, pin the version: `npx my-agents-keep-shabbat@1.3.0`. The package requires a compatible Node.js runtime and a terminal for the wizard.
 
 The wizard walks through:
 
