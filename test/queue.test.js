@@ -9,12 +9,12 @@ const policy={version:1,source:'manual',bufferBeforeMinutes:30,bufferAfterMinute
  coverageStart:'2027-10-01T00:00:00Z',coverageEnd:'2027-10-10T00:00:00Z',
  windows:[{start:'2027-10-01T22:00:00Z',end:'2027-10-04T00:00:00Z'},{start:'2027-10-08T22:00:00Z',end:'2027-10-10T00:00:00Z'}]};
 const occurrences=[
- {id:'kehilio-demo:fixture-1',due:'2027-10-02T12:00:00Z',duration:10},
- {id:'ella-report:fixture-2',due:'2027-10-03T12:00:00Z',duration:15},
- {id:'sentry-review:fixture-3',due:'2027-10-01T21:25:00Z',duration:20},
- {id:'github-deploy:fixture-4',due:'2027-10-01T12:00:00Z',duration:15}
+ {id:'customer-intake:fixture-1',due:'2027-10-02T12:00:00Z',duration:10},
+ {id:'daily-report:fixture-2',due:'2027-10-03T12:00:00Z',duration:15},
+ {id:'error-review:fixture-3',due:'2027-10-01T21:25:00Z',duration:20},
+ {id:'deployment:fixture-4',due:'2027-10-01T12:00:00Z',duration:15}
 ];
-test('Hankified synthetic scheduler plan suppresses blocked trigger times and preserves IDs',()=>{
+test('Synthetic scheduler plan suppresses blocked trigger times and preserves IDs',()=>{
  const out=planOccurrences(policy,occurrences);
  assert.deepEqual(out.slice(0,3).map(e=>e.scheduledFor),Array(3).fill('2027-10-04T00:15:00.000Z'));
  assert.equal(out[3].scheduledFor,'2027-10-01T12:00:00.000Z');
