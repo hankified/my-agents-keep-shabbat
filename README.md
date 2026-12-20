@@ -193,3 +193,7 @@ Run `npx my-agents-keep-shabbat reconcile` manually outside observance with an e
 - The wrapper records a local time bracket around queue-run children. An overlap needs review. An adapter can supply actual execution intervals outside observance using `queue.recordExecution(id, start, end)` with offset timestamps. Only those observations support recorded violations. External coverage stays unverified, even with no overlaps.
 
 The queue adds a local event table on writable open. Use opaque IDs only. Events contain ID, kind and timestamps. The report excludes claim tokens, result text and commands. Older queues, crashes, clock changes, replaced policies and activity outside this queue can leave gaps. Preserve the original policy for comparisons. Protect and retain the database according to your local audit requirements.
+
+Execution evidence requires a known task, explicit timestamps with offsets (or Date objects or integer epoch milliseconds) and an ordered interval ending no later than the local clock. Use a trusted clock. A point observation at the buffered start counts as inside. The release instant is outside. Historical reports exclude observations ending after the cutoff. Queue state is always a current snapshot.
+
+Worker completions since the selected start record successful finish calls. They exclude manual resolutions and cannot attest to downstream effects. Observed intervals come from the adapter. The report never certifies observance or scheduler coverage.
