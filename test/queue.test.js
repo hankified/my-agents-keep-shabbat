@@ -1,8 +1,10 @@
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Queue} from '../queue.js';
+import {Queue,reconcile} from '../queue.js';
 import {planOccurrences} from '../planner.js';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 const policy={version:1,source:'manual',bufferBeforeMinutes:30,bufferAfterMinutes:15,
@@ -109,7 +111,6 @@ test('a text status cannot turn an uncertain claim into completed work',()=>{
  }finally{q.close();}
 });
 
-import {reconcile} from '../queue.js';
 test('local reconciliation separates scheduled, observed and unknown across restart',()=>{
  const dir=mkdtempSync(join(tmpdir(),'summary-')),file=join(dir,'tasks.sqlite');
  const after=new Date('2027-10-04T00:15:00Z');
@@ -149,5 +150,32 @@ test('blocked and uncovered reports fail before opening SQLite, empty legacy evi
   assert.equal(r.eventHistory,'unavailable');
   assert.equal(r.observedViolations,'unverified');
   assert.equal(r.externalScheduler,'unverified');
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('reconcile CLI gates before storage and distinguishes duplicate intake from execution',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'report-'));
+ const db=join(dir,'.shabbat-queue.sqlite');
+ const call=()=>spawnSync(process.execPath,[fileURLToPath(new URL('../cli.js',import.meta.url)),'reconcile'],{cwd:dir,encoding:'utf8'});
+ const now=Date.now(),at=m=>new Date(now+m*60000).toISOString();
+ const configure=end=>writeFileSync(join(dir,'.shabbat-policy.json'),JSON.stringify({
+  ...policy,coverageStart:at(-360),coverageEnd:at(360),windows:[{start:at(-180),end:at(end)}]
+ }));
+ try{
+  configure(30);
+  assert.equal(call().status,75);
+  assert.equal(existsSync(db),false);
+  configure(-30);
+  const q=new Queue(db);
+  const e={id:'opaque-1',due:at(-90),duration:5};
+  q.enqueue(e);q.enqueue(e);q.close();
+  const output=call();
+  assert.equal(output.status,0);
+  const report=JSON.parse(output.stdout);
+  assert.equal(report.duplicateEnqueuesSinceStart[0].id,e.id);
+  assert.equal(report.duplicateExecutionsPrevented,'unverified');
+  assert.equal(report.observedViolations,'unverified');
+  assert.deepEqual(report.recordedDeferrals,[]);
+  assert.deepEqual(report.queueSnapshot.pending,[e.id]);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
