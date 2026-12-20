@@ -81,3 +81,55 @@ test('DST offsets are absolute instants',()=>{
  assert.equal(at('2026-03-13T22:15:00Z',0,p).decision,'defer');
  assert.equal(at('2026-03-14T23:35:00Z',0,p).decision,'allow');
 });
+
+test('refresh respects the last window and its trailing buffer, even without a covered resume time',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'policy-'));
+ try{
+  const now=Date.now(),time=m=>new Date(now+m*60000).toISOString();
+  const path=join(dir,'.shabbat-policy.json');
+  const open={...policy,coverageStart:time(-240),coverageEnd:time(240),windows:[{start:time(60),end:time(120)}]};
+  writeFileSync(join(dir,'new.json'),JSON.stringify(open));
+  for(const minutes of [10,-1]){
+   const old={...open,coverageEnd:time(minutes),windows:[{start:time(-120),end:time(minutes)}]};
+   assert.equal(decide(old).decision,'unknown');
+   writeFileSync(path,JSON.stringify(old));
+   const r=spawnSync(process.execPath,[cli,'refresh','--calendar','new.json'],{cwd:dir,encoding:'utf8'});
+   assert.equal(r.status,78);
+   assert.match(r.stdout,/Refresh prohibited/);
+   assert.deepEqual(JSON.parse(readFileSync(path)),old);
+  }
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('edited instructions block installation safely, uninstall retains policy and queue',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'instructions-'));
+ const call=(...args)=>spawnSync(process.execPath,[cli,...args],{cwd:dir,encoding:'utf8'}).status;
+ const file=join(dir,'CLAUDE.md'),path=join(dir,'.shabbat-policy.json'),queue=join(dir,'.shabbat-queue.sqlite');
+ const now=Date.now(),time=m=>new Date(now+m*60000).toISOString();
+ const open={...policy,coverageStart:time(-240),coverageEnd:time(240),windows:[{start:time(60),end:time(120)}]};
+ const init=['init','--calendar','new.json','--agent-file','CLAUDE.md'];
+ try{
+  writeFileSync(join(dir,'new.json'),JSON.stringify(open));
+  const partial='<!-- my-agents-keep-shabbat:v1:start -->\nEdited';
+  writeFileSync(file,partial);
+  assert.equal(call(...init),78);
+  assert.equal(existsSync(path),false);
+  assert.equal(readFileSync(file,'utf8'),partial);
+  writeFileSync(file,'Original instructions\r\n');
+  writeFileSync(queue,'retained');
+  assert.equal(call(...init),0);
+  assert.equal(call(...init),78);
+  for(let i=0;i<2;i++)assert.equal(call('uninstall','--agent-file','CLAUDE.md'),0);
+  assert.equal(readFileSync(file,'utf8').trimEnd(),'Original instructions');
+  assert.deepEqual(JSON.parse(readFileSync(path)),open);
+  assert.equal(readFileSync(queue,'utf8'),'retained');
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('mismatched location is rejected before importing calendar data',async()=>{
+ for(const options of [{zip:'10001'},{geonameid:'281184'}]){
+  await assert.rejects(fetchPolicy(options,new Date(),async()=>({ok:true,json:async()=>({
+   location:{tzid:'America/New_York',zip:'10002',geonameid:5128581}
+  })})),/does not match/);
+ }
+});

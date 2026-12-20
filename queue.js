@@ -3,10 +3,14 @@
 import {DatabaseSync} from 'node:sqlite';
 import {openSync,closeSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
-import {decide} from './guard.js';
+import {spaceStarts} from './planner.js';
+import {decide,scheduledTime} from './guard.js';
 
 const idPattern=/^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,199}$/;
-const time=x=>{const t=new Date(x).getTime();if(!Number.isFinite(t))throw Error('Invalid time');return t;};
+const time=x=>{
+  if(typeof x==='string')return scheduledTime(x);
+  if(!(x instanceof Date)&&!Number.isSafeInteger(x))throw Error('Invalid time');
+  const t=new Date(x).getTime();if(!Number.isFinite(t))throw Error('Invalid time');return t;};
 const date=x=>new Date(x).toISOString();
 function validId(id){if(typeof id!=='string'||!idPattern.test(id))throw Error('Invalid task ID');return id;}
 export class Queue {
@@ -31,13 +35,14 @@ export class Queue {
     if(current.due!==t||current.duration!==duration)throw Error('Task ID collision: original schedule retained');
     return current;
   }
-  plan(policy,now=new Date()){
+  plan(policy,now=new Date(),{spacingMinutes=0,priorities}={}){
     const t=time(now);
-    return this.list().filter(row=>row.state==='pending').map(row=>{
+    const entries=this.list().filter(row=>row.state==='pending').map(row=>{
       const at=Math.max(t,row.due),result=decide(policy,new Date(at),row.duration);
       return {id:row.id,originalDue:date(row.due),duration:row.duration,...result,
         scheduledFor:result.decision==='allow'?date(at):result.decision==='defer'?result.nextAllowed:null};
     });
+    return spaceStarts(policy,entries,spacingMinutes,priorities);
   }
   claim(id,policy,now=new Date()){
     const row=this.get(id);
@@ -56,6 +61,7 @@ export class Queue {
   }
   finish(id,token,success,detail=''){
     validId(id);
+    if(typeof success!=='boolean')throw Error('Task success must be boolean');
     const changed=this.db.prepare("UPDATE tasks SET state=?,result=? WHERE id=? AND state='claimed' AND token=?").run(success?'done':'review',String(detail).slice(0,1000),id,token);
     if(changed.changes!==1)throw Error('Invalid or stale claim token');
     return this.get(id);

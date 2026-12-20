@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Cross-check requested Hebrew holidays, consecutive days and the final refresh buffer. Refresh requires a valid existing policy.
+- Reject impossible provider and job dates, offset-free job strings and non-boolean queue completion results.
+- Preview up to three protected periods and explain data sent during setup.
+- Add optional batch spacing and priority tie-breaking. Default scheduling and policy format remain unchanged.
+- Narrow package contents to public documentation and city data files.
+
 ## 1.1.1 (2026-12-19)
 
 - First npm registry release candidate. Canonical npx quickstart, local-time review for ZIP/GeoNames, and a private reproducible refresh command.

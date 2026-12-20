@@ -18,7 +18,15 @@ Made with purpose by [Hankified](https://hankified.com) · [Jewish Life](https:/
 
 Agents should respect the boundaries of the people they serve. My Agents Keep Shabbat helps you precompute Shabbat and Yom Tov observance windows, keep tasks from starting during them, persist deferred jobs, and resume them with the original task identifiers. No account, subscription or analytics.
 
-**Version 1.1.1 — public reference implementation.** Local admission, queue and planner are tested. No third-party scheduler is automatically reconfigured. Public promotion and production certification remain on hold until the native scheduler pilot has passed.
+From your project directory, with Node.js 22.13+ and npm, run
+
+```sh
+npx my-agents-keep-shabbat
+```
+
+Choose a city, observance calendar, local conventions and buffers. Review the times before saving a local policy and optional agent instructions. **Setup leaves your schedules unchanged.** To prevent wake-ups, register only permitted triggers in your scheduler. Use the guard before launching work and a durable queue to retain deferred tasks.
+
+The command installs the latest public release. See the [changelog](CHANGELOG.md) for changes still under review.
 
 ### Protected observances
 
@@ -55,9 +63,9 @@ The wizard walks through:
 2. Explicitly choose Israel or Diaspora observance.
 3. Confirm candle lighting, Havdalah custom and extra safety buffers.
 4. Choose `AGENTS.md`, `CLAUDE.md`, or policy-only installation.
-5. Review the next protected window and calendar coverage, then confirm. Cancel at any prompt with `q`.
+5. Review up to three upcoming protected windows and calendar coverage, then confirm. Cancel at any prompt with `q`.
 
-The city search is offline. After approval, only the chosen location identifier is sent to Hebcal to fetch approximately 13 months of calendar data. The resulting policy is stored in `.shabbat-policy.json` and the chosen instruction file gets a labeled, appended block. Existing policy is never silently overwritten. No account, telemetry, scheduler changes or agent runs.
+The city search is offline. After approval, Hebcal receives the selected ZIP or GeoNames ID, calendar regime, date range and time conventions for approximately 13 months of calendar data. Extra buffers stay local. The resulting policy is stored in `.shabbat-policy.json` and the chosen instruction file gets a labeled, appended block. Existing policy is never silently overwritten. No account, telemetry, scheduler changes or agent runs.
 
 After setup, **connect your native scheduler** using the [integration guide](docs/INTEGRATIONS.md). An instructions file alone does not guarantee zero invocations. For a terminal-less agent or automated provisioning, use explicit CLI arguments:
 
@@ -81,7 +89,7 @@ Illustrative locations and minhagim, not recommendations. Default provider: loca
 npx my-agents-keep-shabbat init --calendar reviewed-policy.json
 ```
 
-The calendar file stores timestamps and source, not the ZIP or city ID. Timing data can still reveal approximate location; keep local policy and queue files out of public repositories. The bundled city index is derived from [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [data attribution and rebuild instructions](data/README.md). The location is transmitted only to Hebcal on init/refresh. Review the approved times with your trusted community/rabbi and refresh outside observance before expiration. See [calendar spec](docs/SPEC.md).
+The calendar file stores timestamps and source, not the ZIP or city ID. Timing data can still reveal approximate location; keep local policy and queue files out of public repositories. The bundled city index is derived from [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [data attribution and rebuild instructions](data/README.md). Calendar lookup during setup and refresh contacts Hebcal. Checks and planning use the local file. If holiday dates conflict with the chosen calendar, setup stops. Verify your location and use a reviewed manual policy if needed. Review the approved times with your trusted community/rabbi and refresh outside observance before expiration. See [calendar spec](docs/SPEC.md).
 
 ## Enforce, don't just instruct
 
@@ -109,6 +117,8 @@ Generate intended occurrences in advance, with unique IDs, original time and job
 ```sh
 npx my-agents-keep-shabbat plan --occurrences jobs.json
 ```
+
+**Optional in the unreleased branch.** Add `--spacing-minutes 5` to `plan` or `queue-plan` to leave five minutes between planned starts in one batch. For `plan`, an optional integer `priority` on each occurrence breaks ties at the same eligible instant, highest first. Default priority is zero. Results stay in input order. Use `scheduledFor` to register each trigger. Enforce concurrency and actual start limits in your scheduler.
 
 The JSON response preserves original IDs and provides `scheduledFor` only when a covered window is available. Schedule **native one-time triggers** for those instants in advance. Do not invoke the agent or a guard on a polling timer during Shabbat or Yom Tov. A guard alone cannot disable a cloud scheduler. If the platform cannot guarantee zero invocations and bounded runtime, it is not strict-mode compatible.
 
@@ -142,7 +152,7 @@ npx my-agents-keep-shabbat refresh --zip 10001
 npx my-agents-keep-shabbat uninstall
 ```
 
-The wizard prints an exact refresh command for your settings. Save it privately. Refresh reuses no hidden settings: specify the same approved custom buffers, location and calendar regime each time. It replaces only the policy after validation, and rejects refresh during a known protected window. On travel, update before departure and verify both locations as appropriate. If coverage expires, execution refuses to run. Uninstall removes only the exact managed instruction block and preserves policy/queue data. Stop dispatch, reconcile pending work, and restore prior native schedules before retiring the integration. No calendar/queue deletion or third-party schedule changes happen automatically.
+The wizard prints an exact refresh command for your settings. Save it privately. Refresh reuses no hidden settings: specify the same approved custom buffers, location and calendar regime each time. It validates both policies and rejects refresh during a known protected window, including the final buffer. If the existing file is damaged, preserve it and prepare a reviewed replacement at a separate path outside observance. On travel, update before departure and verify both locations as appropriate. If coverage expires, execution refuses to run. Uninstall removes only the exact managed instruction block and preserves policy/queue data. Stop dispatch, reconcile pending work, and restore prior native schedules before retiring the integration. No calendar/queue deletion or third-party schedule changes happen automatically.
 
 ## For agents without a shell
 

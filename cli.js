@@ -24,9 +24,9 @@ shabbat-guard prompt
 Options: --policy path (default .shabbat-policy.json); --agent-file path (default AGENTS.md)
 Exit: 0 allowed/success; 75 deferred; 78 policy unknown or invalid; run propagates child exit.
 Use refresh outside protected time. No scheduler is installed. Use plan to generate native one-shot triggers.
-shabbat-guard plan --occurrences jobs.json
+shabbat-guard plan --occurrences jobs.json [--spacing-minutes 5]
 shabbat-guard queue-add --id job-1 --due 2027-01-01T12:00:00Z --max-minutes 10
-shabbat-guard queue-plan
+shabbat-guard queue-plan [--spacing-minutes 5]
 shabbat-guard queue-run --id job-1 -- node task.js
 shabbat-guard queue-resolve --id job-1 --resolution retry|done
 shabbat-guard queue-list
@@ -60,6 +60,14 @@ function installPolicy(policy,path,agentFile) {
   catch(error){unlinkSync(path);throw error;}
   return outcome;
 }
+function checkRefresh(path) {
+  const current=JSON.parse(readFileSync(path,'utf8'));
+  const {windows}=validate(current);
+  // The last protected interval can extend beyond coverage. decide() returns
+  // unknown there because it cannot promise a safe resumption time.
+  const now=Date.now();
+  if(windows.some(w=>w.start<=now&&now<w.end))throw Error('Refresh prohibited during protected window');
+}
 async function interactive() {
   if(!process.stdin.isTTY||!process.stdout.isTTY)throw Error('Interactive setup requires a terminal. Use init with explicit flags for scripts.');
   const path=resolve('.shabbat-policy.json');
@@ -85,7 +93,7 @@ async function main(argv) {
   if(cmd==='prompt'){if(rest.length)throw Error('prompt takes no arguments');console.log(agentText);return 0;}
   const split=rest.indexOf('--');
   const raw=split<0?rest:rest.slice(0,split),child=split<0?[]:rest.slice(split+1);
-  const strings=['zip','geonameid','calendar','before','after','candles','havdalah','policy','agent-file','max-minutes','occurrences','queue','id','due','resolution'];
+  const strings=['zip','geonameid','calendar','before','after','candles','havdalah','policy','agent-file','max-minutes','occurrences','queue','id','due','resolution','spacing-minutes'];
   const {values}=parseArgs({args:raw,options:{...Object.fromEntries(strings.map(k=>[k,{type:'string'}])),israel:{type:'boolean'},diaspora:{type:'boolean'},'no-agent':{type:'boolean'}},strict:true});
   const path=resolve(values.policy||'.shabbat-policy.json');
   if(cmd==='init'||cmd==='refresh'){
@@ -97,18 +105,17 @@ async function main(argv) {
     if(cmd==='refresh'&&(values['agent-file']||values['no-agent']))throw Error('refresh only updates calendar');
     if(cmd==='refresh'&&!existsSync(path))throw Error('No existing policy to refresh');
     if(values.calendar&&strings.filter(k=>!['calendar','policy','agent-file'].includes(k)).some(k=>values[k]!==undefined)||values.calendar&&(values.israel||values.diaspora))throw Error('Use either a reviewed calendar or provider options');
-    if(cmd==='refresh'){
-      const current=decide(JSON.parse(readFileSync(path,'utf8')));
-      if(current.decision==='defer')throw Error('Refresh prohibited during protected window');
-      // Expired policy recovery requires an intentional manual action outside observance.
-    }
+    if(cmd==='refresh')checkRefresh(path);
     const policy=values.calendar?JSON.parse(readFileSync(values.calendar,'utf8')):await fetchPolicy({
       zip:values.zip,geonameid:values.geonameid,israel:values.israel,before:number(values.before)??30,after:number(values.after)??15,candles:number(values.candles),havdalah:number(values.havdalah)});
     validate(policy);
     const outcome=decide(policy);
     if(outcome.decision!=='allow')throw Error('Do not install or refresh during a protected or uncovered window: '+outcome.reason);
     if(cmd==='init')installPolicy(policy,path,values['no-agent']?null:values['agent-file']||'AGENTS.md');
-    else save(path,JSON.stringify(policy,null,2)+'\n',true);
+    else {
+      checkRefresh(path);
+      save(path,JSON.stringify(policy,null,2)+'\n',true);
+    }
     print({status:'ready',policy:path,coverageEnd:policy.coverageEnd,decision:outcome.decision});return 0;
   }
 
@@ -127,15 +134,16 @@ async function main(argv) {
     save(agentPath,contents.replace(block,''),true);
     print({status:'instructions-removed',policyRetained:true,queueRetained:true});return 0;
   }
+  const spacingMinutes=number(values['spacing-minutes'])??0;
   if(cmd==='plan') {
-    if(child.length||!values.occurrences||Object.keys(values).some(k=>!['occurrences','policy'].includes(k)))throw Error('plan needs --occurrences jobs.json');
+    if(child.length||!values.occurrences||Object.keys(values).some(k=>!['occurrences','policy','spacing-minutes'].includes(k)))throw Error('plan needs --occurrences jobs.json');
     const policy=JSON.parse(readFileSync(path,'utf8'));
     if(decide(policy).decision!=='allow')throw Error('Planning must occur outside observance');
-    const entries=planOccurrences(policy,JSON.parse(readFileSync(values.occurrences,'utf8')));
+    const entries=planOccurrences(policy,JSON.parse(readFileSync(values.occurrences,'utf8')),{spacingMinutes});
     print(entries);return entries.some(e=>e.decision==='unknown')?78:0;
   }
   if(['queue-add','queue-plan','queue-run','queue-list','queue-resolve'].includes(cmd)){
-    const allowed={ 'queue-add':['id','due','max-minutes'],'queue-plan':[],'queue-run':['id'],'queue-list':[],'queue-resolve':['id','resolution']}[cmd];
+    const allowed={ 'queue-add':['id','due','max-minutes'],'queue-plan':['spacing-minutes'],'queue-run':['id'],'queue-list':[],'queue-resolve':['id','resolution']}[cmd];
     if(Object.keys(values).some(k=>!['policy','queue',...allowed].includes(k))||(!['queue-run'].includes(cmd)&&child.length))throw Error('Invalid queue options');
     const policy=JSON.parse(readFileSync(path,'utf8')),outcome=decide(policy);
     // No queue mutation or DB open during a protected or unknown window.
@@ -146,7 +154,7 @@ async function main(argv) {
     const q=new Queue(resolve(values.queue||'.shabbat-queue.sqlite'));
     try {
       if(cmd==='queue-add'){if(!values.due||!/(Z|[+-]\d{2}:\d{2})$/.test(values.due))throw Error('Due must have UTC offset');print(q.enqueue({id:values.id,due:values.due,duration:number(values['max-minutes'])}));return 0;}
-      if(cmd==='queue-plan'){const p=q.plan(policy);print(p);return p.some(x=>x.decision==='unknown')?78:0;}
+      if(cmd==='queue-plan'){const p=q.plan(policy,new Date(),{spacingMinutes});print(p);return p.some(x=>x.decision==='unknown')?78:0;}
       if(cmd==='queue-list'){print(q.list());return 0;}
       if(cmd==='queue-resolve'){print(q.resolve(values.id,values.resolution));return 0;}
       const claim=q.claim(values.id,policy);

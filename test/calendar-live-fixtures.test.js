@@ -38,3 +38,45 @@ for(const city of Object.keys(expected)){
   assert.throws(()=>importHebcal(payload));
  });
 }
+
+for(const [city,israel] of [['ny',false],['jerusalem',true]]){
+ test(city+' must agree with the requested Hebrew calendar even if provider markers and times agree with each other',()=>{
+  const payload=JSON.parse(readFileSync(new URL('./fixtures/'+city+'.json',import.meta.url)));
+  assert.doesNotThrow(()=>importHebcal(payload,{israel}));
+  assert.throws(()=>importHebcal(payload,{israel:!israel}),/2027-04-23/);
+ });
+}
+
+test('Pesach I, Pesach II and Shabbat remain continuous even overnight',()=>{
+ const payload=JSON.parse(readFileSync(new URL('./fixtures/ny.json',import.meta.url)));
+ const p=importHebcal(payload,{israel:false});
+ for(let t=Date.parse('2027-04-21T22:53Z');t<Date.parse('2027-04-25T00:43Z');t+=3600000)
+  assert.equal(decide(p,new Date(t)).nextAllowed,'2027-04-25T00:43:00.000Z');
+ const index=payload.items.findIndex(item=>item.date.startsWith('2027-04-22T'));
+ payload.items.splice(index,0,{category:'havdalah',date:'2027-04-22T20:21:00-04:00'});
+ assert.throws(()=>importHebcal(payload,{israel:false}),/Gap between consecutive/);
+});
+
+test('southern summer and winter, half-hour and quarter-hour zones',()=>{
+ for(const [tzid,date,offset] of [
+  ['Australia/Adelaide','2027-01-08','+10:30'],
+  ['Australia/Adelaide','2027-07-09','+09:30'],
+  ['Asia/Kathmandu','2027-01-08','+05:45']
+ ]){
+  const day=n=>new Date(Date.parse(date)+n*86400000).toISOString().slice(0,10);
+  const items=[0,7].flatMap(n=>[
+   {category:'candles',date:day(n)+'T18:00:00'+offset},
+   {category:'havdalah',date:day(n+1)+'T19:00:00'+offset}
+  ]);
+  const p=importHebcal({location:{tzid},items},{israel:false});
+  assert.equal(decide(p,new Date(day(1)+'T12:00:00'+offset)).decision,'defer');
+  assert.equal(decide(p,new Date(day(1)+'T19:15:00'+offset)).decision,'allow');
+ }
+});
+
+test('provider input rejects an impossible date even if normalizing would restore the original Saturday',()=>{
+ const payload=JSON.parse(readFileSync(new URL('./fixtures/ny.json',import.meta.url)));
+ const event=payload.items.find(i=>i.date.startsWith('2027-05-01T'));
+ event.date=event.date.replace('05-01','04-31');
+ assert.throws(()=>importHebcal(payload,{israel:false}),/Invalid calendar fields/);
+});

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
-const stamp = value => {
+export const stamp = value => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) throw Error('Timestamp must include seconds and an explicit UTC offset');
   const [year,month,day]=value.slice(0,10).split('-').map(Number);
   const [hour,minute,second]=value.slice(11,19).split(':').map(Number);
@@ -11,6 +11,11 @@ const stamp = value => {
   if (!Number.isFinite(ms)) throw Error('Invalid timestamp');
   return ms;
 };
+// Inputs from scheduling APIs may omit seconds, but never the UTC offset.
+export function scheduledTime(value) {
+  if (typeof value === 'string') value=value.replace(/(T\d{2}:\d{2})(Z|[+-]\d{2}:\d{2})$/, '$1:00$2');
+  return stamp(value);
+}
 const integer = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
 export const iso = ms => new Date(ms).toISOString();
 export function validate(policy) {

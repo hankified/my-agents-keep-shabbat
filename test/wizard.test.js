@@ -40,3 +40,16 @@ test('ZIP calendar uses provider timezone and prints exact private refresh comma
  assert.match(r.log,/3:15 PM/); // 21:00 UTC minus 45 minutes, EST
  assert.match(r.log,/refresh --zip 10001 --before 45 --after 20 --candles 18 --havdalah 72/);
 });
+
+test('preview shows the next three buffered windows before approval',async()=>{
+ const windows=[...policy.windows,...['01','08','15'].map(day=>({
+  start:'2027-01-'+day+'T21:00:00Z',end:'2027-01-'+String(+day+1).padStart(2,'0')+'T22:00:00Z'
+ }))];
+ const r=await wizard(['10001','1','','','','','3','y','n'],{
+  fetchPolicy:async()=>({...policy,windows,coverageEnd:windows.at(-1).end})
+ });
+ assert.equal((r.log.match(/Following blackout/g)||[]).length,2);
+ assert.match(r.log,/January 8/);
+ assert.doesNotMatch(r.log,/January 15/);
+ assert.match(r.log,/cancelled/);
+});
