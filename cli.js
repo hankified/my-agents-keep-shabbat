@@ -69,7 +69,7 @@ function editAgent(path,plan,remove=false){
   const changed=()=>Error('Instructions changed during setup. Review before retrying.');
   const fresh=inspectAgent(path);
   if(fresh.stamp!==plan.stamp||fresh.old!==plan.old)throw changed();
-  const fd=openSync(path,constants.O_RDWR|constants.O_APPEND|(constants.O_NOFOLLOW??0));
+  const fd=openSync(path,constants.O_RDWR|(remove?0:constants.O_APPEND)|(constants.O_NOFOLLOW??0));
   try{
     if(identity(fstatSync(fd))!==plan.stamp||readFileSync(fd,'utf8')!==plan.old||
        identity(lstatSync(path))!==plan.stamp)throw changed();
