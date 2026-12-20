@@ -42,10 +42,10 @@ This is a voluntary operational preference, not a halachic ruling or certificati
 Requires Node.js 22.13+ (Node 24 recommended), npm and an owner-approved calendar location. Run from the relevant project directory on a weekday outside protected windows. The following is a GitHub-hosted package, not an npm registry publication. Inspect the source before installing executable code.
 
 ```sh
-npx --yes --package=https://github.com/hankified/my-agents-keep-shabbat/archive/refs/heads/main.tar.gz shabbat-guard init --zip 10001
+npx --yes --package=https://github.com/hankified/my-agents-keep-shabbat/archive/74eb1c882b410f6820b7da4b0d750c41860fa348.tar.gz shabbat-guard init --zip 10001
 ```
 
-Use the **immutable, tested release URL** from the release instructions when available instead of mutable main. Replace the illustrative ZIP with your own chosen city or ZIP (not your exact address).
+This immutable v1.0.0 commit URL was tested from a clean directory with the live Hebcal service. It does not track mutable main. Replace the illustrative ZIP with your own chosen city or ZIP (not your exact address).
 
 The setup downloads code and fetches about 13 months of public calendar data from Hebcal. It validates dates and coverage, writes `.shabbat-policy.json` and appends a labeled block to `AGENTS.md` without replacing existing instructions. It stops if a calendar already exists. For a repeatable local installation, use the same reviewed URL with `npm install --global <approved-url>` (optional) or continue invoking the CLI via the pinned npx command. Never automatically install software during observance.
 
