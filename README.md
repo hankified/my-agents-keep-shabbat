@@ -26,7 +26,7 @@ npx my-agents-keep-shabbat
 
 Choose a city, observance calendar, local conventions and buffers. Review the times before saving a local policy and optional agent instructions. **Setup leaves your schedules unchanged.** To prevent wake-ups, register only permitted triggers in your scheduler. Use the guard before launching work and a durable queue to retain deferred tasks.
 
-The command installs the latest public release. See the [changelog](CHANGELOG.md) for changes still under review.
+The command installs the latest public release. See the [changelog](CHANGELOG.md) for version history.
 
 ### Protected observances
 
@@ -55,7 +55,7 @@ Requires Node.js 22.13+ (Node 24 recommended) and npm. Run from your project dir
 npx my-agents-keep-shabbat
 ```
 
-One command, one guided setup. npm may prompt you to approve the initial package download. For a reproducible install, pin the version: `npx my-agents-keep-shabbat@1.1.1`. The package requires a compatible Node.js runtime and a terminal for the wizard.
+One command, one guided setup. npm may prompt you to approve the initial package download. For a reproducible install, pin the version: `npx my-agents-keep-shabbat@1.2.0`. The package requires a compatible Node.js runtime and a terminal for the wizard.
 
 The wizard walks through:
 
@@ -118,7 +118,7 @@ Generate intended occurrences in advance, with unique IDs, original time and job
 npx my-agents-keep-shabbat plan --occurrences jobs.json
 ```
 
-**Optional in the unreleased branch.** Add `--spacing-minutes 5` to `plan` or `queue-plan` to leave five minutes between planned starts in one batch. For `plan`, an optional integer `priority` on each occurrence breaks ties at the same eligible instant, highest first. Default priority is zero. Results stay in input order. Use `scheduledFor` to register each trigger. Enforce concurrency and actual start limits in your scheduler.
+**Optional in 1.2.0.** Add `--spacing-minutes 5` to `plan` or `queue-plan` to leave five minutes between planned starts in one batch. For `plan`, an optional integer `priority` on each occurrence breaks ties at the same eligible instant, highest first. Default priority is zero. Results stay in input order. Use `scheduledFor` to register each trigger. Enforce concurrency and actual start limits in your scheduler.
 
 The JSON response preserves original IDs and provides `scheduledFor` only when a covered window is available. Schedule **native one-time triggers** for those instants in advance. Do not invoke the agent or a guard on a polling timer during Shabbat or Yom Tov. A guard alone cannot disable a cloud scheduler. If the platform cannot guarantee zero invocations and bounded runtime, it is not strict-mode compatible.
 
