@@ -1,0 +1,41 @@
+{
+  "name": "my-agents-keep-shabbat",
+  "version": "1.0.0",
+  "description": "Open observance-window policy and local execution guard for AI agents.",
+  "type": "module",
+  "bin": {
+    "shabbat-guard": "./cli.js"
+  },
+  "exports": {
+    ".": "./guard.js",
+    "./queue": "./queue.js",
+    "./planner": "./planner.js",
+    "./calendar": "./calendar.js"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/hankified/my-agents-keep-shabbat",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hankified/my-agents-keep-shabbat.git"
+  },
+  "files": [
+    "cli.js",
+    "guard.js",
+    "calendar.js",
+    "SHABBAT.md",
+    "policy.schema.json",
+    "README.md",
+    "LICENSE",
+    "queue.js",
+    "planner.js",
+    "docs",
+    "CONTRIBUTING.md",
+    "SECURITY.md"
+  ]
+}

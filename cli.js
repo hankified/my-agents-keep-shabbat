@@ -1,0 +1,146 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+import {readFileSync,writeFileSync,existsSync,renameSync,unlinkSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {parseArgs} from 'node:util';
+import {fileURLToPath} from 'node:url';
+import {randomUUID} from 'node:crypto';
+import {planOccurrences} from './planner.js';
+import {decide,validate} from './guard.js';
+import {fetchPolicy} from './calendar.js';
+const help=`My Agents Keep Shabbat | Hankified
+shabbat-guard init --zip 10001 [--before 30 --after 15]
+shabbat-guard init --geonameid 281184 --israel [--candles 40 --havdalah 72]
+shabbat-guard init --calendar reviewed.json
+shabbat-guard refresh --zip 10001 (explicitly replaces calendar only)
+shabbat-guard check [--max-minutes 30]
+shabbat-guard run --max-minutes 30 -- node task.js
+shabbat-guard prompt
+Options: --policy path (default .shabbat-policy.json); --agent-file path (default AGENTS.md)
+Exit: 0 allowed/success; 75 deferred; 78 policy unknown or invalid; run propagates child exit.
+Use refresh outside protected time. No scheduler is installed. Use plan to generate native one-shot triggers.
+shabbat-guard plan --occurrences jobs.json
+shabbat-guard queue-add --id job-1 --due 2027-01-01T12:00:00Z --max-minutes 10
+shabbat-guard queue-plan
+shabbat-guard queue-run --id job-1 -- node task.js
+shabbat-guard queue-resolve --id job-1 --resolution retry|done
+shabbat-guard queue-list
+shabbat-guard shalom
+shabbat-guard uninstall (remove managed agent instructions; retain policy and queue)`;
+const agentText=readFileSync(new URL('./SHABBAT.md',import.meta.url),'utf8');
+function save(path,contents,replace=false) {
+  if(!replace){writeFileSync(path,contents,{flag:'wx',mode:0o600});return;}
+  const tmp=path+'.'+randomUUID()+'.tmp';
+  try {writeFileSync(tmp,contents,{flag:'wx',mode:0o600});renameSync(tmp,path);} finally {if(existsSync(tmp))unlinkSync(tmp);}
+}
+function appendAgent(path) {
+  const start='<!-- my-agents-keep-shabbat:v1:start -->',end='<!-- my-agents-keep-shabbat:v1:end -->';
+  const block=start+'\n'+agentText+'\n'+end+'\n';
+  if(!existsSync(path)){save(path,block);return;}
+  const old=readFileSync(path,'utf8');
+  if(old.includes(start)||old.includes(end)){
+    if(!old.includes(block))throw Error('Existing managed policy differs; review '+path+' manually');
+    return;
+  }
+  save(path,old+(old.endsWith('\n')?'\n':'\n\n')+block,true);
+}
+const number=v=>v===undefined?undefined:/^\d+$/.test(v)?Number(v):NaN;
+const print=obj=>console.log(JSON.stringify(obj));
+async function main(argv) {
+  const [cmd,...rest]=argv;
+  if(!cmd||cmd==='--help'||cmd==='help'){console.log(help);return 0;}
+  if(cmd==='shalom'){if(rest.length)throw Error('shalom takes no arguments');console.log('שבת שלום ומבורך | A day of rest, by design. — Hankified');return 0;}
+  if(cmd==='prompt'){if(rest.length)throw Error('prompt takes no arguments');console.log(agentText);return 0;}
+  const split=rest.indexOf('--');
+  const raw=split<0?rest:rest.slice(0,split),child=split<0?[]:rest.slice(split+1);
+  const strings=['zip','geonameid','calendar','before','after','candles','havdalah','policy','agent-file','max-minutes','occurrences','queue','id','due','resolution'];
+  const {values}=parseArgs({args:raw,options:{...Object.fromEntries(strings.map(k=>[k,{type:'string'}])),israel:{type:'boolean'},diaspora:{type:'boolean'}},strict:true});
+  const path=resolve(values.policy||'.shabbat-policy.json');
+  if(cmd==='init'||cmd==='refresh'){
+    if(child.length||Object.keys(values).some(k=>!['zip','geonameid','calendar','before','after','candles','havdalah','policy','agent-file','israel','diaspora'].includes(k)))throw Error('Invalid setup arguments');
+    if(values.israel&&values.diaspora)throw Error('Choose Israel or Diaspora, not both');
+    if(values.geonameid&&!values.israel&&!values.diaspora)throw Error('Explicitly choose --israel or --diaspora');
+    if(cmd==='init'&&existsSync(path))throw Error('Calendar already exists. Review it or use refresh explicitly.');
+    if(cmd==='refresh'&&values['agent-file'])throw Error('refresh only updates calendar');
+    if(cmd==='refresh'&&!existsSync(path))throw Error('No existing policy to refresh');
+    if(values.calendar&&strings.filter(k=>!['calendar','policy','agent-file'].includes(k)).some(k=>values[k]!==undefined)||values.calendar&&(values.israel||values.diaspora))throw Error('Use either a reviewed calendar or provider options');
+    if(cmd==='refresh'){
+      const current=decide(JSON.parse(readFileSync(path,'utf8')));
+      if(current.decision==='defer')throw Error('Refresh prohibited during protected window');
+      // Expired policy recovery requires an intentional manual action outside observance.
+    }
+    const policy=values.calendar?JSON.parse(readFileSync(values.calendar,'utf8')):await fetchPolicy({
+      zip:values.zip,geonameid:values.geonameid,israel:values.israel,before:number(values.before)??30,after:number(values.after)??15,candles:number(values.candles),havdalah:number(values.havdalah)});
+    validate(policy);
+    const outcome=decide(policy);
+    if(outcome.decision!=='allow')throw Error('Do not install or refresh during a protected or uncovered window: '+outcome.reason);
+    if(cmd==='init') {
+      const agentPath=resolve(values['agent-file']||'AGENTS.md');
+      if(agentPath===path)throw Error('Policy path and agent instruction path must differ');
+      appendAgent(agentPath);
+    }
+    save(path,JSON.stringify(policy,null,2)+'\n',cmd==='refresh');
+    print({status:'ready',policy:path,coverageEnd:policy.coverageEnd,decision:outcome.decision});return 0;
+  }
+
+  if(cmd==='uninstall'){
+    if(child.length||Object.keys(values).some(k=>!['policy','agent-file'].includes(k)))throw Error('Invalid uninstall options');
+    const outcome=decide(JSON.parse(readFileSync(path,'utf8')));
+    if(outcome.decision!=='allow')throw Error('Uninstall only outside covered observance');
+    const agentPath=resolve(values['agent-file']||'AGENTS.md');
+    if(!existsSync(agentPath)){print({status:'no-instructions',policyRetained:true,queueRetained:true});return 0;}
+    const contents=readFileSync(agentPath,'utf8');
+    const block='<!-- my-agents-keep-shabbat:v1:start -->\n'+agentText+'\n<!-- my-agents-keep-shabbat:v1:end -->\n';
+    if(!contents.includes(block)){
+      if(contents.includes('my-agents-keep-shabbat:v1:'))throw Error('Managed instructions edited; remove manually after review');
+      print({status:'no-instructions',policyRetained:true,queueRetained:true});return 0;
+    }
+    save(agentPath,contents.replace(block,''),true);
+    print({status:'instructions-removed',policyRetained:true,queueRetained:true});return 0;
+  }
+  if(cmd==='plan') {
+    if(child.length||!values.occurrences||Object.keys(values).some(k=>!['occurrences','policy'].includes(k)))throw Error('plan needs --occurrences jobs.json');
+    const policy=JSON.parse(readFileSync(path,'utf8'));
+    if(decide(policy).decision!=='allow')throw Error('Planning must occur outside observance');
+    const entries=planOccurrences(policy,JSON.parse(readFileSync(values.occurrences,'utf8')));
+    print(entries);return entries.some(e=>e.decision==='unknown')?78:0;
+  }
+  if(['queue-add','queue-plan','queue-run','queue-list','queue-resolve'].includes(cmd)){
+    const allowed={ 'queue-add':['id','due','max-minutes'],'queue-plan':[],'queue-run':['id'],'queue-list':[],'queue-resolve':['id','resolution']}[cmd];
+    if(Object.keys(values).some(k=>!['policy','queue',...allowed].includes(k))||(!['queue-run'].includes(cmd)&&child.length))throw Error('Invalid queue options');
+    const policy=JSON.parse(readFileSync(path,'utf8')),outcome=decide(policy);
+    // No queue mutation or DB open during a protected or unknown window.
+    if(outcome.decision!=='allow'){print(outcome);return outcome.decision==='defer'?75:78;}
+    if(['queue-run','queue-resolve','queue-add'].includes(cmd)&&!values.id)throw Error('--id is required');
+    if(cmd==='queue-run'&&!child.length)throw Error('queue-run needs a command after --');
+    const {Queue}=await import('./queue.js');
+    const q=new Queue(resolve(values.queue||'.shabbat-queue.sqlite'));
+    try {
+      if(cmd==='queue-add'){if(!values.due||!/(Z|[+-]\d{2}:\d{2})$/.test(values.due))throw Error('Due must have UTC offset');print(q.enqueue({id:values.id,due:values.due,duration:number(values['max-minutes'])}));return 0;}
+      if(cmd==='queue-plan'){const p=q.plan(policy);print(p);return p.some(x=>x.decision==='unknown')?78:0;}
+      if(cmd==='queue-list'){print(q.list());return 0;}
+      if(cmd==='queue-resolve'){print(q.resolve(values.id,values.resolution));return 0;}
+      const claim=q.claim(values.id,policy);
+      if(claim.decision!=='allow'){print(claim);return claim.decision==='defer'?75:78;}
+      // Recheck immediately before executing and never rerun ambiguous claims automatically.
+      const again=decide(policy,new Date(),claim.duration);
+      if(again.decision!=='allow'){q.finish(values.id,claim.token,false,'Window changed before launch; review');print(again);return 78;}
+      const result=spawnSync(child[0],child.slice(1),{stdio:'inherit',shell:false,timeout:claim.duration*60000,killSignal:'SIGKILL',env:{...process.env,SHABBAT_TASK_ID:values.id}});
+      q.finish(values.id,claim.token,!result.error&&!result.signal&&result.status===0,result.error?.message||result.signal||String(result.status));
+      return result.error||result.signal?1:result.status??1;
+    } finally{q.close();}
+  }
+  if(!['check','run'].includes(cmd))throw Error('Unknown command');
+  if(Object.keys(values).some(k=>!['policy','max-minutes'].includes(k)))throw Error('Unknown execution option');
+  if(cmd==='check'&&child.length)throw Error('check does not take a child command');
+  if(cmd==='run'&&(!child.length||!Number.isInteger(number(values['max-minutes']))||number(values['max-minutes'])<1))throw Error('run requires a positive --max-minutes and a command after --');
+  const outcome=decide(JSON.parse(readFileSync(path,'utf8')),new Date(),number(values['max-minutes'])??0);
+  if(outcome.decision!=='allow'||cmd==='check'){print(outcome);return {allow:0,defer:75,unknown:78}[outcome.decision];}
+  // Admission only: caller must enforce the duration and checkpoint children.
+  const result=spawnSync(child[0],child.slice(1),{stdio:'inherit',shell:false,timeout:number(values['max-minutes'])*60000,killSignal:'SIGKILL'});
+  if(result.error||result.signal){console.error(result.error?.message||'Child terminated: '+result.signal);return 1;}
+  return result.status??1;
+}
+try {process.exitCode=await main(process.argv.slice(2));}
+catch(error){print({decision:'unknown',reason:error.message,nextAllowed:null});process.exitCode=78;}

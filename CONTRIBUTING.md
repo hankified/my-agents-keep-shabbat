@@ -1,0 +1,2 @@
+# Contributing
+Open an issue for calendar differences, execution bypasses or platform limitations. Include redacted reproduction steps, time zone, calendar custom and expected decision. Do not include private addresses, credentials or production data. For code changes, add deterministic tests and run npm test. Avoid modifying scheduled jobs or running pilot tasks during protected periods. Label proposed integrations accurately. Do not claim halachic approval.

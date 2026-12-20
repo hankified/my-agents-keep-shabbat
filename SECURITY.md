@@ -1,0 +1,2 @@
+# Security
+Do not publish credentials, personal calendar locations or confidential job data. Report security vulnerabilities privately to Hankified using GitHub's private vulnerability reporting if enabled. Otherwise contact the maintainer through hankified.com without including sensitive details in public issues. Pin a reviewed full commit SHA and inspect package contents before executing. The guard is not an OS sandbox, access-control boundary or process supervisor.
