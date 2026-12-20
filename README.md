@@ -44,10 +44,10 @@ Requires Node.js 22.13+ (Node 24 recommended) and npm. Run from your project dir
 ### Interactive setup
 
 ```sh
-npx --yes --package=https://github.com/hankified/my-agents-keep-shabbat/archive/refs/heads/main.tar.gz my-agents-keep-shabbat
+npx --yes --package=https://github.com/hankified/my-agents-keep-shabbat/archive/3ea39e209741dc1d7137739d86082157d3ab3099.tar.gz my-agents-keep-shabbat
 ```
 
-The GitHub-hosted package is available now. The shorter registry command, `npx my-agents-keep-shabbat`, is planned but **not published to npm yet**. Use the GitHub command until the npm package is verified. Use an immutable reviewed commit for repeatable installs.
+This immutable v1.1.0 GitHub-hosted package was tested from a clean npm cache against the live calendar provider. The shorter registry command, `npx my-agents-keep-shabbat`, is planned but **not published to npm yet**. Use the GitHub command until the npm package is verified. Use an immutable reviewed commit for repeatable installs.
 
 The wizard walks through:
 
