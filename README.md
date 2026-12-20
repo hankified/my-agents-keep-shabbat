@@ -182,3 +182,14 @@ Tests cover both Israeli and Diaspora full-year public examples (730 daytime sam
 Open-source under [MIT](LICENSE). See [CONTRIBUTING](CONTRIBUTING.md) and [SECURITY](SECURITY.md). No account, telemetry, advertisements or forced backlinks.
 
 For a small surprise: `npx my-agents-keep-shabbat shalom`.
+
+### After a protected period
+
+Run `npx my-agents-keep-shabbat reconcile` manually outside observance with an existing local queue and policy. Optional `--queue` and `--policy` select paths. JSON describes the latest completed buffered window in the supplied calendar. It never starts work, retries claims or contacts a scheduler.
+
+- Expected IDs and original due times come from the current queue and declared durations, including jobs that would touch the boundary. This is an inference. A scheduled time alone cannot prove dispatch or deferral.
+- Recorded deferrals are actual due claim refusals before the boundary. Planning and protected CLI refusals do not write queue events. Pending and completed are current queue states across all dates, including operator resolutions. Verify claimed and review IDs before any retry.
+- Repeated matching enqueues since the window began show duplicate intake. They cannot prove a duplicate external execution was prevented.
+- The wrapper records a local time bracket around queue-run children. An overlap needs review. An adapter can supply actual execution intervals outside observance using `queue.recordExecution(id, start, end)` with offset timestamps. Only those observations support recorded violations. External coverage stays unverified, even with no overlaps.
+
+The queue adds a local event table on writable open. Use opaque IDs only. Events contain ID, kind and timestamps. The report excludes claim tokens, result text and commands. Older queues, crashes, clock changes, replaced policies and activity outside this queue can leave gaps. Preserve the original policy for comparisons. Protect and retain the database according to your local audit requirements.

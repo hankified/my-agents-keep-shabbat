@@ -108,3 +108,46 @@ test('a text status cannot turn an uncertain claim into completed work',()=>{
   assert.equal(q.finish(job.id,claim.token,false).state,'review');
  }finally{q.close();}
 });
+
+import {reconcile} from '../queue.js';
+test('local reconciliation separates scheduled, observed and unknown across restart',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'summary-')),file=join(dir,'tasks.sqlite');
+ const after=new Date('2027-10-04T00:15:00Z');
+ try {
+  const q=new Queue(file);
+  occurrences.forEach(e=>q.enqueue(e));
+  const [a,b,c,d]=occurrences;
+  q.enqueue(a);
+  q.claim(c.id,policy,new Date(c.due));
+  const claim=q.claim(a.id,policy,after);
+  q.finish(a.id,claim.token,true,'private detail');
+  q.claim(b.id,policy,after);
+  q.recordExecution(a.id,after,after);
+  q.recordExecution(b.id,b.due,b.due,'wrapper');
+  q.recordExecution(d.id,'2027-10-01T21:29Z','2027-10-01T21:30Z');
+  q.recordExecution(c.id,'2027-10-04T00:01Z','2027-10-04T00:02Z');
+  q.close();
+  const report=reconcile(file,policy,after);
+  assert.equal(report.expectedFromSchedule.length,3);
+  assert.deepEqual(report.queueSnapshot.completed,[a.id]);
+  assert.deepEqual(report.manualReview,[b.id,c.id]);
+  assert.equal(report.observedViolations[0].id,c.id);
+  assert.equal(report.observedViolations.length,1);
+  assert.equal(report.recordedDeferrals[0].id,c.id);
+  assert.doesNotMatch(JSON.stringify(report),/private detail|token/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test('blocked and uncovered reports fail before opening SQLite, empty legacy evidence stays unknown',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'legacy-')),file=join(dir,'tasks.sqlite');
+ try{
+  for(const t of ['2027-10-04T00:14Z','2028-01-01T00:00Z'])
+    assert.throws(()=>reconcile(file,policy,new Date(t)),/outside observance/);
+  const q=new Queue(file);
+  q.db.exec('DROP TABLE observance_events');
+  q.close();
+  const r=reconcile(file,policy,new Date('2027-10-04T01:00Z'));
+  assert.equal(r.eventHistory,'unavailable');
+  assert.equal(r.observedViolations,'unverified');
+  assert.equal(r.externalScheduler,'unverified');
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});

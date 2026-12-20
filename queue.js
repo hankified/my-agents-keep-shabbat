@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {openSync,closeSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {spaceStarts} from './planner.js';
-import {decide,scheduledTime} from './guard.js';
+import {decide,scheduledTime,validate} from './guard.js';
 
 const idPattern=/^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,199}$/;
 const time=x=>{
@@ -22,7 +22,19 @@ export class Queue {
         id TEXT PRIMARY KEY, due INTEGER NOT NULL, duration INTEGER NOT NULL,
         state TEXT NOT NULL CHECK(state IN ('pending','claimed','done','review')),
         token TEXT, result TEXT
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS observance_events (
+        id TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, until INTEGER
       ) STRICT;`);
+  }
+  #event(id,kind,at,until=null){
+    this.db.prepare('INSERT INTO observance_events(id,kind,at,until) VALUES (?,?,?,?)').run(id,kind,at,until);
+  }
+  // Adapters can supply observed intervals after observance. Never infer them from claim time.
+  recordExecution(id,start,end,source='observed'){
+    const at=time(start),until=time(end);
+    if(!this.get(id)||until<at||!['observed','wrapper'].includes(source))throw Error('Invalid execution evidence');
+    this.#event(id,source,at,until);
   }
   close(){this.db.close();}
   get(id){return this.db.prepare('SELECT * FROM tasks WHERE id=?').get(validId(id))??null;}
@@ -30,9 +42,10 @@ export class Queue {
   enqueue({id,due,duration}) {
     validId(id);const t=time(due);
     if(!Number.isInteger(duration)||duration<1||duration>1440)throw Error('Invalid task duration');
-    this.db.prepare("INSERT INTO tasks(id,due,duration,state) VALUES (?,?,?,'pending') ON CONFLICT(id) DO NOTHING").run(id,t,duration);
+    const insert=this.db.prepare("INSERT INTO tasks(id,due,duration,state) VALUES (?,?,?,'pending') ON CONFLICT(id) DO NOTHING").run(id,t,duration);
     const current=this.get(id);
     if(current.due!==t||current.duration!==duration)throw Error('Task ID collision: original schedule retained');
+    if(!insert.changes)this.#event(id,'duplicate-enqueue',Date.now());
     return current;
   }
   plan(policy,now=new Date(),{spacingMinutes=0,priorities}={}){
@@ -53,6 +66,7 @@ export class Queue {
       return future.decision==='allow'?{decision:'defer',reason:'not-due',nextAllowed:date(row.due)}:future;
     }
     const result=decide(policy,now,row.duration);
+    if(result.decision==='defer'&&decide(policy,now).decision==='allow')this.#event(id,'deferred',time(now),time(result.nextAllowed));
     if(result.decision!=='allow')return result;
     const token=randomUUID();
     const changed=this.db.prepare("UPDATE tasks SET state='claimed',token=? WHERE id=? AND state='pending'").run(token,id);
@@ -73,4 +87,38 @@ export class Queue {
     if(changed.changes!==1)throw Error('No unresolved task');
     return this.get(id);
   }
+}
+
+// Most recent completed buffered window, assessed against the supplied policy.
+// Read a consistent snapshot without migrating pre-event queues or replaying work.
+export function reconcile(path,policy,now=new Date()){
+  if(decide(policy,now).decision!=='allow')throw Error('Reconciliation requires covered time outside observance');
+  const window=validate(policy).windows.findLast(w=>w.end<=time(now));
+  if(!window)throw Error('No completed protected window in this policy');
+  const {start,end}=window;
+  const db=new DatabaseSync(path,{readOnly:true});
+  try{
+    db.exec('BEGIN');
+    const tasks=db.prepare('SELECT id,due,duration,state FROM tasks ORDER BY due,id').all();
+    const available=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='observance_events'").get();
+    const events=available?db.prepare('SELECT id,kind,at,until FROM observance_events WHERE at<=? ORDER BY at,rowid').all(time(now)):[];
+    const expected=tasks.filter(t=>t.due<end&&t.due+t.duration*60000>=start);
+    const overlaps=events.filter(e=>e.at<end&&(e.at>=start||e.until>start));
+    const intervals=kind=>overlaps.filter(e=>e.kind===kind).map(e=>({id:e.id,start:date(e.at),end:date(e.until)}));
+    const violations=intervals('observed'),possible=intervals('wrapper');
+    const ids=rows=>rows.map(r=>r.id);
+    const uncertain=ids(tasks.filter(t=>['claimed','review'].includes(t.state)));
+    return {
+      asOf:date(now),window:{start:date(start),end:date(end)},externalScheduler:'unverified',
+      executionCoverage:'unverified',eventHistory:available?'partial':'unavailable',
+      expectedFromSchedule:expected.map(t=>({id:t.id,due:date(t.due),duration:t.duration})),
+      recordedDeferrals:overlaps.filter(e=>e.kind==='deferred').map(e=>({id:e.id,at:date(e.at),until:date(e.until)})),
+      queueSnapshot:{completed:ids(tasks.filter(t=>t.state==='done')),pending:ids(tasks.filter(t=>t.state==='pending'))},
+      duplicateEnqueuesSinceStart:events.filter(e=>e.kind==='duplicate-enqueue'&&e.at>=start).map(e=>({id:e.id,at:date(e.at)})),
+      duplicateExecutionsPrevented:'unverified',
+      observedViolations:violations.length?violations:'unverified',
+      possibleWrapperOverlaps:possible,
+      manualReview:[...new Set([...uncertain,...ids(possible),...ids(violations)])]
+    };
+  }finally{db.close();}
 }
