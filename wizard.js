@@ -58,6 +58,13 @@ export async function runWizard({ask,write=console.log,lookup=searchCities,fetch
     };
     const detected=new Set(existingFiles.map(f=>hints[f]).filter(Boolean));
     write('\nProject hints only: '+([...detected].join(', ')||'none detected'));
+    const suggests=(...names)=>names.some(name=>existingFiles.includes(name));
+    if(suggests('.claude','CLAUDE.md'))write('  Claude Code: review CLAUDE.md and any imports first.');
+    if(suggests('.gemini','GEMINI.md'))write('  Gemini CLI: choose GEMINI.md for project context.');
+    if(suggests('.cursor','.windsurf','.codex','AGENTS.md'))write('  Share one AGENTS.md across tools that read it. Check for nested overrides.');
+    if(suggests('.github/copilot-instructions.md')&&github)write('  Copilot: review the existing repository instructions (option 5).');
+    if(suggests('.continue','.aider.conf.yml','requirements.txt','package.json','pyproject.toml'))
+      write('  For custom agents, choose policy only and connect run. Review manual editor rules separately.');
     if(existingFiles.includes('SHABBAT.md')){
       write('Existing SHABBAT.md left untouched. Its rules and coverage cannot be inferred safely.');
       if(!/^y$/i.test(await input('Set up an independent policy after reviewing any conflicts? [y/N]: ')))throw CANCEL;

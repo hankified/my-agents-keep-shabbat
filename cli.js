@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
-import {readFileSync,writeFileSync,existsSync,lstatSync,renameSync,unlinkSync} from 'node:fs';
+import {constants,openSync,closeSync,fstatSync,ftruncateSync,fsyncSync,readFileSync,writeFileSync,existsSync,lstatSync,renameSync,unlinkSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {parseArgs} from 'node:util';
@@ -43,19 +43,39 @@ const start='<!-- my-agents-keep-shabbat:v1:start -->\n';
 const end='\n<!-- my-agents-keep-shabbat:v1:end -->\n';
 const appended='\n\n<!-- my-agents-keep-shabbat:separator -->\n'+start+agentText+end;
 const blocks=[appended,start+legacyText+end,start+agentText+end];
+function identity(stat){
+  return [stat.dev,stat.ino,stat.mode,stat.uid,stat.gid,stat.size,stat.mtimeMs,stat.ctimeMs].join('/');
+}
 function inspectAgent(path) {
   for(let parent=dirname(path);parent!==dirname(parent);parent=dirname(parent)){
     if(lstatSync(parent).isSymbolicLink())throw Error('Choose a real instruction directory');
   }
   const stat=lstatSync(path,{throwIfNoEntry:false});
   if(!stat)return {old:null,addition:start+agentText+end};
-  if(!stat.isFile())throw Error('Expected a regular instruction file');
+  if(!stat.isFile()||stat.nlink!==1||(stat.mode&0o6000))throw Error('Expected a regular instruction file');
   const bytes=readFileSync(path),old=bytes.toString();
   if(!Buffer.from(old).equals(bytes)||old.includes('\0'))throw Error('Expected UTF-8 instructions');
   const block=blocks.find(value=>old.includes(value));
   if(old.replace(block??'','').includes('my-agents-keep-shabbat:'))
     throw Error('Managed instructions edited or duplicated. Review manually.');
-  return {old,block,addition:block?'':appended};
+  return {old,stamp:identity(stat),block,addition:block?'':appended};
+}
+// Keep the original inode (owner, permissions, ACLs and extended attributes).
+// Only append or trim our known suffix. Never rewrite unrelated instructions.
+function editAgent(path,plan,remove=false){
+  if(plan.old===null){save(path,plan.addition);return;}
+  if(remove&&!plan.old.endsWith(plan.block))throw Error('Text follows managed instructions. Review manually.');
+  const changed=()=>Error('Instructions changed during setup. Review before retrying.');
+  const fresh=inspectAgent(path);
+  if(fresh.stamp!==plan.stamp||fresh.old!==plan.old)throw changed();
+  const fd=openSync(path,constants.O_RDWR|constants.O_APPEND|(constants.O_NOFOLLOW??0));
+  try{
+    if(identity(fstatSync(fd))!==plan.stamp||readFileSync(fd,'utf8')!==plan.old||
+       identity(lstatSync(path))!==plan.stamp)throw changed();
+    if(remove)ftruncateSync(fd,Buffer.byteLength(plan.old)-Buffer.byteLength(plan.block));
+    else writeFileSync(fd,plan.addition);
+    fsyncSync(fd);
+  }finally{closeSync(fd);}
 }
 function installPolicy(policy,path,agentFile,preview) {
   validate(policy);
@@ -64,10 +84,16 @@ function installPolicy(policy,path,agentFile,preview) {
   const agentPath=agentFile?resolve(agentFile):null;
   if(agentPath===path)throw Error('Policy path and agent instruction path must differ');
   const plan=agentPath?inspectAgent(agentPath):null;
-  if(preview&&plan.old!==preview.old)throw Error('Instructions changed since preview. Restart setup.');
-  save(path,JSON.stringify(policy,null,2)+'\n');
-  try {if(plan?.addition)save(agentPath,(plan.old??'')+plan.addition,plan.old!==null);}
-  catch(error){unlinkSync(path);throw error;}
+  if(preview&&(plan.old!==preview.old||plan.stamp!==preview.stamp))throw Error('Instructions changed since preview. Restart setup.');
+  const contents=JSON.stringify(policy,null,2)+'\n';
+  save(path,contents);
+  const created=identity(lstatSync(path));
+  try {if(plan?.addition)editAgent(agentPath,plan);}
+  catch(error){
+    const current=lstatSync(path,{throwIfNoEntry:false});
+    if(current&&identity(current)===created&&readFileSync(path,'utf8')===contents)unlinkSync(path);
+    throw error;
+  }
   return outcome;
 }
 function checkRefresh(path) {
@@ -137,9 +163,9 @@ async function main(argv) {
     if(outcome.decision!=='allow')throw Error('Uninstall only outside covered observance');
     const agentPath=resolve(values['agent-file']||'AGENTS.md');
     if(!existsSync(agentPath)){print({status:'no-instructions',policyRetained:true,queueRetained:true});return 0;}
-    const {old,block}=inspectAgent(agentPath);
-    if(!block){print({status:'no-instructions',policyRetained:true,queueRetained:true});return 0;}
-    save(agentPath,old.replace(block,''),true);
+    const plan=inspectAgent(agentPath);
+    if(!plan.block){print({status:'no-instructions',policyRetained:true,queueRetained:true});return 0;}
+    editAgent(agentPath,plan,true);
     print({status:'instructions-removed',policyRetained:true,queueRetained:true});return 0;
   }
   const spacingMinutes=number(values['spacing-minutes'])??0;

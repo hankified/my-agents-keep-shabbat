@@ -66,3 +66,9 @@ These are advisory file choices or manual recipes, without certification of thir
 ### SHABBAT.md
 
 [ShabbatMD](https://github.com/mitchellbernstein/shabbat.md) illustrates repository-local discovery. A filename or prose rule cannot establish time-bounded coverage, buffers, a complete holiday regime or whether read-only work is covered. Even this package ships its own advisory SHABBAT.md. Setup detects the name only and stops by default. Review conflicts with the owner before choosing independent setup. No automatic import or export. A future adapter would need explicit conventions, location, validity, complete intervals and lossless round-trip checks. Use the existing reviewed policy format today.
+
+#### Editing safely
+
+Use a trusted workspace and one writer. Setup checks file identity and contents again before writing. An existing regular file keeps its inode, ownership and ordinary permissions. Modification and change times reflect the edits. Symlinks, hard-linked instructions and special mode bits are refused. Uninstall trims only a recognized suffix. If text follows it, preserve the later edits and remove the block manually after review.
+
+The two files do not share a filesystem transaction. An interruption can leave a policy without complete instructions. Outside observance, review both files and compare against your backup. Run check on the policy. For an intact policy, review the output of prompt and add the advisory text manually if needed. Stop on a partial block or invalid policy. Never assume setup configured the scheduler.
