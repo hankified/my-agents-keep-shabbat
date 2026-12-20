@@ -64,7 +64,7 @@ export function calendarURL(options, now=new Date()) {
   else url.searchParams.set('M','on');
   return url;
 }
-export async function fetchPolicy(options, now=new Date(), fetcher=fetch) {
+export async function fetchPolicy(options, now=new Date(), fetcher=fetch, onLocation=()=>{}) {
   const url=calendarURL(options,now);
   const response=await fetcher(url,{signal:AbortSignal.timeout(15000),redirect:'error',headers:{accept:'application/json'}});
   if(!response.ok) throw Error('Hebcal request failed: '+response.status);
@@ -74,5 +74,6 @@ export async function fetchPolicy(options, now=new Date(), fetcher=fetch) {
   if(options.geonameid && String(payload.location.geonameid)!==String(options.geonameid))throw Error('Calendar location does not match requested GeoNames ID');
   const policy=importHebcal(payload,options);
   if(Date.parse(policy.coverageStart)>now.getTime()||Date.parse(policy.coverageEnd)<now.getTime()+30*DAY) throw Error('Calendar does not cover the present and next 30 days');
+  onLocation({name:payload.location.title||payload.location.city||'',timezone:payload.location.tzid});
   return policy;
 }

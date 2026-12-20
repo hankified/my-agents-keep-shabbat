@@ -39,8 +39,8 @@ export async function runWizard({ask,write=console.log,lookup=searchCities,fetch
       if(picked==='0')continue;
       location=matches[Number(picked)-1];options={geonameid:location.id};break;
     }
-    write('\nCalendar tradition\n  1. Diaspora\n  2. Israel');
-    options.israel=(await choice('Choose 1 or 2 (explicit selection): ',options.zip?['1']:['1','2']))==='2';
+    write('\nCalendar tradition\n  1. Diaspora'+(options.zip?' (US ZIP)':'\n  2. Israel'));
+    options.israel=(await choice(options.zip?'Confirm Diaspora (1): ':'Choose 1 or 2 (explicit selection): ',options.zip?['1']:['1','2']))==='2';
     write('\nCandle lighting: use provider local default or your approved custom offset.');
     if(await choice('1. Local default  2. Custom [1]: ',['1','2'],'1')==='2')options.candles=await minutes('Minutes before sunset',18,1,120);
     write('\nHavdalah: choose your approved minhag. No setting is a halachic ruling.');
@@ -54,21 +54,24 @@ export async function runWizard({ask,write=console.log,lookup=searchCities,fetch
     const agentFile=target==='1'?'AGENTS.md':target==='2'?'CLAUDE.md':null;
     write('\nThe selected location ID/ZIP will be sent to Hebcal for calendar times. No telemetry.');
     if(await choice('Fetch calendar and preview? [y/N]: ',['y','Y','n','N'],'n').then(v=>v.toLowerCase())!=='y')throw CANCEL;
-    const policy=await fetchPolicy(options,now());
+    let providerLocation;
+    const policy=await fetchPolicy(options,now(),undefined,value=>{providerLocation=value;});
     const outcome=decide(policy,now());
     if(outcome.decision!=='allow')throw Error('Setup blocked: '+outcome.reason);
     const next=policy.windows.find(w=>Date.parse(w.start)-options.before*60000>now().getTime());
-    const fmt=new Intl.DateTimeFormat('en-US',{timeZone:location.timezone||'UTC',dateStyle:'full',timeStyle:'short'});
+    const timezone=providerLocation?.timezone||location.timezone||'UTC';
+    const fmt=new Intl.DateTimeFormat('en-US',{timeZone:timezone,dateStyle:'full',timeStyle:'short'});
     write('\n'+line+'\n  Review your observance policy\n'+line);
-    write('Location: '+[location.name,location.region,location.country].filter(Boolean).join(', '));
+    write('Location: '+(providerLocation?.name||[location.name,location.region,location.country].filter(Boolean).join(', ')));
     write('Calendar: '+(options.israel?'Israel':'Diaspora')+' · Shabbat + all work-prohibited Yom Tov (not Chol Hamoed)');
-    write('Candle lighting: '+(options.candles??'local default')+' · Havdalah: '+(options.havdalah??'8.5° nightfall'));
+    write('Candle lighting: '+(options.candles===undefined?'local default':options.candles+' min before sunset')+' · Havdalah: '+(options.havdalah===undefined?'8.5° nightfall':options.havdalah+' min after sunset'));
     write('Buffers: '+options.before+' min before / '+options.after+' min after');
-    if(next)write('Next blackout ('+(location.timezone||'UTC')+'): '+fmt.format(new Date(Date.parse(next.start)-options.before*60000))+' → '+fmt.format(new Date(Date.parse(next.end)+options.after*60000)));
+    if(next)write('Next blackout ('+timezone+'): '+fmt.format(new Date(Date.parse(next.start)-options.before*60000))+' → '+fmt.format(new Date(Date.parse(next.end)+options.after*60000)));
     write('Coverage through: '+policy.coverageEnd+'\nFiles: .shabbat-policy.json'+(agentFile?', '+agentFile:'')+'\nExisting schedules and tasks: unchanged. Native scheduler integration required for zero invocations.');
     if(await choice('Install this policy? [y/N]: ',['y','Y','n','N'],'n').then(v=>v.toLowerCase())!=='y')throw CANCEL;
     await install(policy,agentFile);
-    write('\n  Policy installed. שבת שלום ומבורך\n  Next: connect and test your native scheduler.\n  https://github.com/hankified/my-agents-keep-shabbat\n');
+    write('\n  Policy installed. שבת שלום ומבורך\n  Verify: npx my-agents-keep-shabbat check\n  Next: connect and test your native scheduler.\n  Keep the local policy and queue out of public repositories.\n  https://github.com/hankified/my-agents-keep-shabbat\n');
+    write('  Save privately for your next calendar refresh (outside observance):\n  npx my-agents-keep-shabbat refresh '+(options.zip?'--zip '+options.zip:'--geonameid '+options.geonameid+' '+(options.israel?'--israel':'--diaspora'))+' --before '+options.before+' --after '+options.after+(options.candles!==undefined?' --candles '+options.candles:'')+(options.havdalah!==undefined?' --havdalah '+options.havdalah:'')+'\n');
     return 0;
   }catch(e){if(e===CANCEL){write('\nSetup cancelled. No files changed.');return 0;}throw e;}
 }

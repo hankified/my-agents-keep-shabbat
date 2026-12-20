@@ -10,7 +10,7 @@ Open observance-window policy, execution guard and durable scheduling reference 
 
 Made with purpose by [Hankified](https://hankified.com) · [Jewish Life](https://jewish.hankified.com) · [Shabbat7](https://shabbat7.com)
 
-![MIT License](https://img.shields.io/badge/license-MIT-blue) ![Version](https://img.shields.io/badge/version-1.1.0-blue) ![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)
+![MIT License](https://img.shields.io/badge/license-MIT-blue) [![npm](https://img.shields.io/npm/v/my-agents-keep-shabbat)](https://www.npmjs.com/package/my-agents-keep-shabbat) ![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)
 
 </div>
 
@@ -18,7 +18,7 @@ Made with purpose by [Hankified](https://hankified.com) · [Jewish Life](https:/
 
 Agents should respect the boundaries of the people they serve. My Agents Keep Shabbat helps you precompute Shabbat and Yom Tov observance windows, keep tasks from starting during them, persist deferred jobs, and resume them with the original task identifiers. No account, subscription or analytics.
 
-**Version 1.1.0 — public reference implementation.** Local admission, queue and planner are tested. No third-party scheduler is automatically reconfigured. Public promotion and production certification remain on hold until the native scheduler pilot has passed.
+**Version 1.1.1 — public reference implementation.** Local admission, queue and planner are tested. No third-party scheduler is automatically reconfigured. Public promotion and production certification remain on hold until the native scheduler pilot has passed.
 
 ### Protected observances
 
@@ -44,10 +44,10 @@ Requires Node.js 22.13+ (Node 24 recommended) and npm. Run from your project dir
 ### Interactive setup
 
 ```sh
-npx --yes --package=https://github.com/hankified/my-agents-keep-shabbat/archive/3ea39e209741dc1d7137739d86082157d3ab3099.tar.gz my-agents-keep-shabbat
+npx my-agents-keep-shabbat
 ```
 
-This immutable v1.1.0 GitHub-hosted package was tested from a clean npm cache against the live calendar provider. The shorter registry command, `npx my-agents-keep-shabbat`, is planned but **not published to npm yet**. Use the GitHub command until the npm package is verified. Use an immutable reviewed commit for repeatable installs.
+One command, one guided setup. npm may prompt you to approve the initial package download. For a reproducible install, pin the version: `npx my-agents-keep-shabbat@1.1.1`. The package requires a compatible Node.js runtime and a terminal for the wizard.
 
 The wizard walks through:
 
@@ -62,23 +62,23 @@ The city search is offline. After approval, only the chosen location identifier 
 After setup, **connect your native scheduler** using the [integration guide](docs/INTEGRATIONS.md). An instructions file alone does not guarantee zero invocations. For a terminal-less agent or automated provisioning, use explicit CLI arguments:
 
 ```sh
-shabbat-guard init --zip 10001
-shabbat-guard init --zip 10001 --no-agent
+npx my-agents-keep-shabbat init --zip 10001
+npx my-agents-keep-shabbat init --zip 10001 --no-agent
 ```
 
-`shabbat-guard` is the shorter command alias once installed. Or use the pinned npx invocation with arguments appended. The ZIP is illustrative, not required by the interactive wizard.
+`shabbat-guard` is also available as a shorter command alias if you install the package locally or globally. For a strict scheduler, install and pin the reviewed package ahead of observance, rather than fetching executable code on demand. The ZIP is illustrative, not required by the interactive wizard.
 
 For users outside the US, use a GeoNames ID and **explicitly** choose the Israel or Diaspora schedule:
 
 ```sh
-shabbat-guard init --geonameid 281184 --israel --candles 40 --havdalah 72
-shabbat-guard init --geonameid 2643743 --diaspora
+npx my-agents-keep-shabbat init --geonameid 281184 --israel --candles 40 --havdalah 72
+npx my-agents-keep-shabbat init --geonameid 2643743 --diaspora
 ```
 
 Illustrative locations and minhagim, not recommendations. Default provider: local candle lighting and nightfall (8.5°). Additional buffers: 30 minutes before candle lighting, 15 minutes after the configured end. Change with `--before` and `--after`. For custom calendar rules, additional protected days, high-latitude locations or travel, import a reviewed policy:
 
 ```sh
-shabbat-guard init --calendar reviewed-policy.json
+npx my-agents-keep-shabbat init --calendar reviewed-policy.json
 ```
 
 The calendar file stores timestamps and source, not the ZIP or city ID. Timing data can still reveal approximate location; keep local policy and queue files out of public repositories. The bundled city index is derived from [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [data attribution and rebuild instructions](data/README.md). The location is transmitted only to Hebcal on init/refresh. Review the approved times with your trusted community/rabbi and refresh outside observance before expiration. See [calendar spec](docs/SPEC.md).
@@ -86,8 +86,8 @@ The calendar file stores timestamps and source, not the ZIP or city ID. Timing d
 ## Enforce, don't just instruct
 
 ```sh
-shabbat-guard check --max-minutes 30
-shabbat-guard run --max-minutes 30 -- node task.js
+npx my-agents-keep-shabbat check --max-minutes 30
+npx my-agents-keep-shabbat run --max-minutes 30 -- node task.js
 ```
 
 | Decision | Exit | Meaning |
@@ -107,7 +107,7 @@ Generate intended occurrences in advance, with unique IDs, original time and job
 ```
 
 ```sh
-shabbat-guard plan --occurrences jobs.json
+npx my-agents-keep-shabbat plan --occurrences jobs.json
 ```
 
 The JSON response preserves original IDs and provides `scheduledFor` only when a covered window is available. Schedule **native one-time triggers** for those instants in advance. Do not invoke the agent or a guard on a polling timer during Shabbat or Yom Tov. A guard alone cannot disable a cloud scheduler. If the platform cannot guarantee zero invocations and bounded runtime, it is not strict-mode compatible.
@@ -115,10 +115,10 @@ The JSON response preserves original IDs and provides `scheduledFor` only when a
 ### Durable queue reference (local, single host)
 
 ```sh
-shabbat-guard queue-add --id report-2027-01-02 --due 2027-01-02T12:00:00Z --max-minutes 15
-shabbat-guard queue-plan
-shabbat-guard queue-list
-shabbat-guard queue-run --id report-2027-01-02 -- node report.js
+npx my-agents-keep-shabbat queue-add --id report-2027-01-02 --due 2027-01-02T12:00:00Z --max-minutes 15
+npx my-agents-keep-shabbat queue-plan
+npx my-agents-keep-shabbat queue-list
+npx my-agents-keep-shabbat queue-run --id report-2027-01-02 -- node report.js
 ```
 
 SQLite (Node built-in) stores original IDs, due times, durations and state. A transactionally atomic claim prevents concurrent workers from claiming the same job. A successful child is marked done; failure or crash leaves an item requiring review. Never blindly replay uncertain external side effects.
@@ -126,9 +126,9 @@ SQLite (Node built-in) stores original IDs, due times, durations and state. A tr
 After checking the external system and ensuring the original worker cannot still act:
 
 ```sh
-shabbat-guard queue-resolve --id report-2027-01-02 --resolution done
+npx my-agents-keep-shabbat queue-resolve --id report-2027-01-02 --resolution done
 # OR, only if safe and idempotent:
-shabbat-guard queue-resolve --id report-2027-01-02 --resolution retry
+npx my-agents-keep-shabbat queue-resolve --id report-2027-01-02 --resolution retry
 ```
 
 The child receives `SHABBAT_TASK_ID` for downstream idempotency (use it at the external destination). Commands/credentials are not persisted. The consumer must supply the matching job implementation. Queue operations must be performed outside observance; existing passive intake systems can retain customer submissions for later processing if the owner approves. The queue is not distributed or a replacement for business-critical backups and source-of-truth data.
@@ -138,15 +138,15 @@ The child receives `SHABBAT_TASK_ID` for downstream idempotency (use it at the e
 Share an approved absolute policy path with `--policy` across agents. Use a private directory, permissions, and backups for queue storage. Explicitly pass `--queue` to share the same local queue across workers. Do not place private files in a public repository. Add `.shabbat-policy.json` and `.shabbat-queue.sqlite*` to project ignore rules.
 
 ```sh
-shabbat-guard refresh --zip 10001
-shabbat-guard uninstall
+npx my-agents-keep-shabbat refresh --zip 10001
+npx my-agents-keep-shabbat uninstall
 ```
 
-Refresh reuses no hidden settings: specify the same approved custom buffers, location and calendar regime each time. It replaces only the policy after validation, and rejects refresh during a known protected window. On travel, update before departure and verify both locations as appropriate. If coverage expires, execution refuses to run. Uninstall removes only the exact managed instruction block and preserves policy/queue data. Stop dispatch, reconcile pending work, and restore prior native schedules before retiring the integration. No calendar/queue deletion or third-party schedule changes happen automatically.
+The wizard prints an exact refresh command for your settings. Save it privately. Refresh reuses no hidden settings: specify the same approved custom buffers, location and calendar regime each time. It replaces only the policy after validation, and rejects refresh during a known protected window. On travel, update before departure and verify both locations as appropriate. If coverage expires, execution refuses to run. Uninstall removes only the exact managed instruction block and preserves policy/queue data. Stop dispatch, reconcile pending work, and restore prior native schedules before retiring the integration. No calendar/queue deletion or third-party schedule changes happen automatically.
 
 ## For agents without a shell
 
-Copy [SHABBAT.md](SHABBAT.md) into persistent agent instructions, or output it via `shabbat-guard prompt`. Set a separate scheduler-level blackout. A prompt is **advisory**, not a security boundary.
+Copy [SHABBAT.md](SHABBAT.md) into persistent agent instructions, or output it via `npx my-agents-keep-shabbat prompt`. Set a separate scheduler-level blackout. A prompt is **advisory**, not a security boundary.
 
 | Platform | Verified level |
 |---|---|
@@ -171,4 +171,4 @@ Tests cover both Israeli and Diaspora full-year public examples (730 daytime sam
 
 Open-source under [MIT](LICENSE). See [CONTRIBUTING](CONTRIBUTING.md) and [SECURITY](SECURITY.md). No account, telemetry, advertisements or forced backlinks.
 
-For a small surprise: `shabbat-guard shalom`.
+For a small surprise: `npx my-agents-keep-shabbat shalom`.

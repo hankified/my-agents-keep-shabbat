@@ -31,3 +31,12 @@ test('wizard refuses installation during protected time',async()=>{
  await assert.rejects(wizard(['10001','1','','','','','3','y'],{now:()=>new Date('2026-12-19T12:00:00Z')}),/Setup blocked/);
 });
 test('wizard quits on EOF',async()=>{const r=await wizard([]);assert.deepEqual(r.calls,[]);assert.match(r.log,/cancelled/);});
+test('ZIP calendar uses provider timezone and prints exact private refresh command',async()=>{
+ const r=await wizard(['10001','1','2','18','2','45','20','3','y','y'],{fetchPolicy:async (options,now,fetcher,onLocation)=>{
+   onLocation({name:'New York, NY',timezone:'America/New_York'});
+   return {...policy,bufferBeforeMinutes:45,bufferAfterMinutes:20};
+ }});
+ assert.match(r.log,/Next blackout \(America\/New_York\)/);
+ assert.match(r.log,/3:15 PM/); // 21:00 UTC minus 45 minutes, EST
+ assert.match(r.log,/refresh --zip 10001 --before 45 --after 20 --candles 18 --havdalah 72/);
+});

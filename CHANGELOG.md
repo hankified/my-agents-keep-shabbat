@@ -1,12 +1,16 @@
 # Changelog
 
+## 1.1.1 (2026-12-19)
+
+- First npm registry release candidate. Canonical npx quickstart, local-time review for ZIP/GeoNames, and a private reproducible refresh command.
+- Public package discovery metadata and explicit registry publishing configuration.
+
 ## 1.1.0 (2026-12-19)
 
 - Interactive setup with offline worldwide city search, explicit calendar tradition, minhag and buffer selection, and review before installation.
 - Canonical command `my-agents-keep-shabbat` plus compatible `shabbat-guard` alias.
 - AGENTS.md, CLAUDE.md or policy-only setup. No automatic scheduler changes.
 - GeoNames response ID verification and rollback of newly created policy if instructions cannot be appended.
-- npm registry publication pending owner authentication.
 
 ## 1.0.0 (2026-12-19)
 
