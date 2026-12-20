@@ -2,6 +2,19 @@
 
 None of the cloud connectors is certified by this repository. Strict mode means no agent invocation, not merely no external tool calls. This repository intentionally installs no timer, service or background daemon.
 
+## What has been tested
+
+| Environment | Evidence and limits |
+|---|---|
+| Node.js and local scripts | Local execution admission tested on Linux, including refusal before child launch. |
+| Codex and Claude Code | Advisory project instructions. Tests cover file handling. Agent behavior depends on the host. |
+| Cursor | Advisory only where project instructions are supported. No native integration verified. |
+| Python and other process runners | Untested recipe. Invoke the installed CLI with an argument array such as `["shabbat-guard", "run", "--max-minutes", "5", "--", "python", "job.py"]`. Preserve pending work on refusal. |
+| ChatGPT scheduled tasks | Strict scheduling unverified. Guidance alone cannot prevent invocation. |
+| GitHub Actions, Vercel Cron, n8n | Untested recipes below. A check inside a triggered job leaves the trigger active. |
+
+No third-party scheduler has verified native enforcement here.
+
 ## Native one-shot scheduler (preferred)
 
 1. Export existing scheduler definitions and preserve occurrence IDs, time zone, recurrence, task payload and replay policy.

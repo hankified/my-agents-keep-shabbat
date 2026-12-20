@@ -57,3 +57,54 @@ test('unknown calendar cannot schedule any jobs; duplicate occurrence IDs reject
  assert.equal(planOccurrences({...policy,windows:[]},occurrences)[0].scheduledFor,null);
  assert.throws(()=>planOccurrences(policy,[occurrences[0],occurrences[0]]));
 });
+
+test('planner and queue reject impossible, ambiguous or absent times before storing work',()=>{
+ const q=new Queue(':memory:');
+ try {
+  for(const due of ['2027-02-29T12:00:00Z','2027-04-31T12:00Z','2027-10-02T12:00:00',null]){
+   const job={...occurrences[0],due};
+   assert.throws(()=>planOccurrences(policy,[job]));
+   assert.throws(()=>q.enqueue(job));
+  }
+  assert.equal(q.list().length,0);
+  assert.equal(q.enqueue({...occurrences[0],due:'2027-10-02T17:45+05:45'}).due,Date.parse(occurrences[0].due));
+ }finally{q.close();}
+});
+
+test('priority breaks ties, spacing preserves IDs and original due times',()=>{
+ const jobs=occurrences.slice(0,3).map((o,i)=>({...o,priority:i}));
+ const planned=planOccurrences(policy,jobs,{spacingMinutes:5});
+ assert.deepEqual(planned.map(x=>x.scheduledFor),['25','20','15'].map(m=>'2027-10-04T00:'+m+':00.000Z'));
+ assert.deepEqual(planned.map(x=>x.originalDue),jobs.map(o=>new Date(o.due).toISOString()));
+ assert.throws(()=>planOccurrences(policy,jobs,{spacingMinutes:-1}));
+ assert.throws(()=>planOccurrences(policy,[{...jobs[0],priority:'1'}],{spacingMinutes:1}));
+ const q=new Queue(':memory:');
+ try {
+  jobs.forEach(job=>q.enqueue(job));
+  const priorities=new Map(jobs.map(job=>[job.id,job.priority]));
+  const entries=q.plan(policy,new Date('2027-10-01T12:00Z'),{spacingMinutes:5,priorities});
+  for(const job of entries)assert.deepEqual(job,planned.find(o=>o.id===job.id));
+ }finally{q.close();}
+});
+
+test('spacing rechecks duration at the next boundary and fails closed at expiry',()=>{
+ for(const day of ['01','08']){
+  const due='2027-10-'+day+'T21:10:00Z';
+  const entries=planOccurrences(policy,['a','b'].map(id=>({id,due,duration:10})),{spacingMinutes:10});
+  assert.equal(entries[1].scheduledFor,day==='01'?'2027-10-04T00:15:00.000Z':null);
+  assert.equal(entries[1].decision,day==='01'?'defer':'unknown');
+ }
+});
+
+test('a text status cannot turn an uncertain claim into completed work',()=>{
+ const q=new Queue(':memory:');
+ try {
+  const job=occurrences[3];
+  q.enqueue(job);
+  const claim=q.claim(job.id,policy,new Date(job.due));
+  assert.equal(claim.decision,'allow');
+  assert.throws(()=>q.finish(job.id,claim.token,'false'),/boolean/);
+  assert.equal(q.get(job.id).state,'claimed');
+  assert.equal(q.finish(job.id,claim.token,false).state,'review');
+ }finally{q.close();}
+});

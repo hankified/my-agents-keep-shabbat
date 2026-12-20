@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import {decide} from './guard.js';
+import {decide,validate} from './guard.js';
 import {searchCities} from './cities.js';
 const line='────────────────────────────────────────';
 const CANCEL=Symbol('cancel');
@@ -26,7 +26,7 @@ export async function runWizard({ask,write=console.log,lookup=searchCities,fetch
     }
   }
   try {
-    write('\n'+line+'\n  My Agents Keep Shabbat\n  שבתות וימים טובים\n  Made with purpose by Hankified\n'+line+'\n  Technology should adapt to Jewish life.\n  Type q at any prompt to cancel. Nothing is written before approval.\n');
+    write('\n'+line+'\n  My Agents Keep Shabbat\n  שבתות וימים טובים\n  Made with purpose by Hankified\n'+line+'\n  Technology should adapt to Jewish life,\n  not the other way around.\n  Type q at any prompt to cancel. Nothing is written before approval.\n');
     let location,options;
     for(;;){
       const query=await input('City or US ZIP (or GeoNames ID as id:123): ');
@@ -52,13 +52,13 @@ export async function runWizard({ask,write=console.log,lookup=searchCities,fetch
     write('\nAgent instructions (advisory, not a scheduler):\n  1. AGENTS.md'+(existingFiles.includes('AGENTS.md')?' (exists; append only)':'')+'\n  2. CLAUDE.md'+(existingFiles.includes('CLAUDE.md')?' (exists; append only)':'')+'\n  3. Policy only');
     const target=await choice('Choose [1]: ',['1','2','3'],'1');
     const agentFile=target==='1'?'AGENTS.md':target==='2'?'CLAUDE.md':null;
-    write('\nThe selected location ID/ZIP will be sent to Hebcal for calendar times. No telemetry.');
+    write('\nHebcal will receive your location ID or ZIP, calendar choice and time settings.\n  Your extra buffers stay local. No telemetry.');
     if(await choice('Fetch calendar and preview? [y/N]: ',['y','Y','n','N'],'n').then(v=>v.toLowerCase())!=='y')throw CANCEL;
     let providerLocation;
     const policy=await fetchPolicy(options,now(),undefined,value=>{providerLocation=value;});
     const outcome=decide(policy,now());
     if(outcome.decision!=='allow')throw Error('Setup blocked: '+outcome.reason);
-    const next=policy.windows.find(w=>Date.parse(w.start)-options.before*60000>now().getTime());
+    const upcoming=validate(policy).windows.filter(w=>w.start>now().getTime()).slice(0,3);
     const timezone=providerLocation?.timezone||location.timezone||'UTC';
     const fmt=new Intl.DateTimeFormat('en-US',{timeZone:timezone,dateStyle:'full',timeStyle:'short'});
     write('\n'+line+'\n  Review your observance policy\n'+line);
@@ -66,11 +66,11 @@ export async function runWizard({ask,write=console.log,lookup=searchCities,fetch
     write('Calendar: '+(options.israel?'Israel':'Diaspora')+' · Shabbat + all work-prohibited Yom Tov (not Chol Hamoed)');
     write('Candle lighting: '+(options.candles===undefined?'local default':options.candles+' min before sunset')+' · Havdalah: '+(options.havdalah===undefined?'8.5° nightfall':options.havdalah+' min after sunset'));
     write('Buffers: '+options.before+' min before / '+options.after+' min after');
-    if(next)write('Next blackout ('+timezone+'): '+fmt.format(new Date(Date.parse(next.start)-options.before*60000))+' → '+fmt.format(new Date(Date.parse(next.end)+options.after*60000)));
+    upcoming.forEach((w,i)=>write((i?'Following blackout':'Next blackout')+' ('+timezone+'): '+fmt.format(w.start)+' → '+fmt.format(w.end)));
     write('Coverage through: '+policy.coverageEnd+'\nFiles: .shabbat-policy.json'+(agentFile?', '+agentFile:'')+'\nExisting schedules and tasks: unchanged. Native scheduler integration required for zero invocations.');
     if(await choice('Install this policy? [y/N]: ',['y','Y','n','N'],'n').then(v=>v.toLowerCase())!=='y')throw CANCEL;
     await install(policy,agentFile);
-    write('\n  Policy installed. שבת שלום ומבורך\n  Verify: npx my-agents-keep-shabbat check\n  Next: connect and test your native scheduler.\n  Keep the local policy and queue out of public repositories.\n  https://github.com/hankified/my-agents-keep-shabbat\n');
+    write('\n  Policy installed. שבת שלום ומבורך\n  Verify: npx my-agents-keep-shabbat check\n  Next: use plan to prepare one-time triggers and run to check admission.\n  Test deferral and recovery before enabling your scheduler.\n  Keep the local policy and queue out of public repositories.\n  https://github.com/hankified/my-agents-keep-shabbat\n');
     write('  Save privately for your next calendar refresh (outside observance):\n  npx my-agents-keep-shabbat refresh '+(options.zip?'--zip '+options.zip:'--geonameid '+options.geonameid+' '+(options.israel?'--israel':'--diaspora'))+' --before '+options.before+' --after '+options.after+(options.candles!==undefined?' --candles '+options.candles:'')+(options.havdalah!==undefined?' --havdalah '+options.havdalah:'')+'\n');
     return 0;
   }catch(e){if(e===CANCEL){write('\nSetup cancelled. No files changed.');return 0;}throw e;}
