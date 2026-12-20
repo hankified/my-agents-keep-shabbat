@@ -120,7 +120,7 @@ test('edited instructions block installation safely, uninstall retains policy an
   assert.equal(call(...init),0);
   assert.equal(call(...init),78);
   for(let i=0;i<2;i++)assert.equal(call('uninstall','--agent-file','CLAUDE.md'),0);
-  assert.equal(readFileSync(file,'utf8').trimEnd(),'Original instructions');
+  assert.equal(readFileSync(file,'utf8'),'Original instructions\r\n');
   assert.deepEqual(JSON.parse(readFileSync(path)),open);
   assert.equal(readFileSync(queue,'utf8'),'retained');
  }finally{rmSync(dir,{recursive:true,force:true});}
@@ -132,4 +132,28 @@ test('mismatched location is rejected before importing calendar data',async()=>{
    location:{tzid:'America/New_York',zip:'10002',geonameid:5128581}
   })})),/does not match/);
  }
+});
+
+test('preserve unseparated user text, reject duplicate blocks and support legacy rollback',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'managed-'));
+ const file=join(dir,'GEMINI.md'),original='Existing text without final newline';
+ const call=(...args)=>spawnSync(process.execPath,[cli,...args,'--agent-file','GEMINI.md'],{cwd:dir}).status;
+ const time=m=>new Date(Date.now()+m*60000).toISOString();
+ try{
+  writeFileSync(join(dir,'open.json'),JSON.stringify({...policy,coverageStart:time(-240),coverageEnd:time(240),windows:[{start:time(60),end:time(120)}]}));
+  writeFileSync(file,original);
+  assert.equal(call('init','--calendar','open.json'),0);
+  const installed=readFileSync(file,'utf8');
+  assert.doesNotMatch(installed,/https:\/\/hankified.com/);
+  writeFileSync(file,installed+installed);
+  assert.equal(call('uninstall'),78);
+  assert.equal(readFileSync(file,'utf8'),installed+installed);
+  writeFileSync(file,installed);
+  assert.equal(call('uninstall'),0);
+  assert.equal(readFileSync(file,'utf8'),original);
+  const legacy=readFileSync(new URL('../SHABBAT.md',import.meta.url),'utf8');
+  writeFileSync(file,original+'\n<!-- my-agents-keep-shabbat:v1:start -->\n'+legacy+'\n<!-- my-agents-keep-shabbat:v1:end -->\n');
+  assert.equal(call('uninstall'),0);
+  assert.equal(readFileSync(file,'utf8'),original+'\n');
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });

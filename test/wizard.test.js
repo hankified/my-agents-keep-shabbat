@@ -53,3 +53,19 @@ test('preview shows the next three buffered windows before approval',async()=>{
  assert.doesNotMatch(r.log,/January 15/);
  assert.match(r.log,/cancelled/);
 });
+test('workspace hints are advisory and preview only the chosen file',async()=>{
+ for(const [key,file] of [['1','AGENTS.md'],['4','GEMINI.md'],['5','.github/copilot-instructions.md']]){
+  const r=await wizard(['10001','1','','','','',key,'y','y'],{
+    github:true,existingFiles:['.codex','.cursor','.windsurf','package.json','pyproject.toml'],
+    preview:f=>{assert.equal(f,file);return {old:'mine',addition:'\nExample block'};}
+  });
+  assert.match(r.log,/Codex, Cursor, Windsurf/);
+  assert.ok(r.log.includes('Append to '+file+'\nExample block'));
+  assert.deepEqual(r.calls[1],['install',file]);
+ }
+});
+test('ambiguous SHABBAT.md defaults to stop before fetching',async()=>{
+ const r=await wizard(['10001','1','','','','',''],{existingFiles:['SHABBAT.md']});
+ assert.deepEqual(r.calls,[]);
+ assert.match(r.log,/left untouched/);
+});

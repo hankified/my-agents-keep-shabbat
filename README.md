@@ -62,8 +62,8 @@ The wizard walks through:
 1. Search for a city worldwide (34,298 bundled GeoNames entries), or enter a US ZIP or GeoNames ID. No address required.
 2. Explicitly choose Israel or Diaspora observance.
 3. Confirm candle lighting, Havdalah custom and extra safety buffers.
-4. Choose `AGENTS.md`, `CLAUDE.md`, or policy-only installation.
-5. Review up to three upcoming protected windows and calendar coverage, then confirm. Cancel at any prompt with `q`.
+4. Review workspace hints. Choose one advisory file (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md` or Copilot instructions in an existing `.github` directory) or policy only.
+5. Review the exact addition, up to three upcoming protected windows and calendar coverage, then confirm. Cancel at any prompt with `q`.
 
 The city search is offline. After approval, Hebcal receives the selected ZIP or GeoNames ID, calendar regime, date range and time conventions for approximately 13 months of calendar data. Extra buffers stay local. The resulting policy is stored in `.shabbat-policy.json` and the chosen instruction file gets a labeled, appended block. Existing policy is never silently overwritten. No account, telemetry, scheduler changes or agent runs.
 

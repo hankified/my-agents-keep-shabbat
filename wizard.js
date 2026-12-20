@@ -3,7 +3,7 @@ import {decide,validate} from './guard.js';
 import {searchCities} from './cities.js';
 const line='────────────────────────────────────────';
 const CANCEL=Symbol('cancel');
-export async function runWizard({ask,write=console.log,lookup=searchCities,fetchPolicy,install,now=()=>new Date(),existingFiles=[]}) {
+export async function runWizard({ask,write=console.log,lookup=searchCities,fetchPolicy,install,now=()=>new Date(),existingFiles=[],github=false,preview}) {
   async function input(prompt) {
     const answer=await ask(prompt);
     if(answer===undefined||answer===null||/^q(uit)?$/i.test(answer.trim()))throw CANCEL;
@@ -49,9 +49,35 @@ export async function runWizard({ask,write=console.log,lookup=searchCities,fetch
     if(end==='3')options.havdalah=await minutes('Minutes after sunset',42,1,180);
     options.before=await minutes('Additional minutes before candle lighting',30,0,180);
     options.after=await minutes('Additional minutes after Havdalah',15,0,180);
-    write('\nAgent instructions (advisory, not a scheduler):\n  1. AGENTS.md'+(existingFiles.includes('AGENTS.md')?' (exists; append only)':'')+'\n  2. CLAUDE.md'+(existingFiles.includes('CLAUDE.md')?' (exists; append only)':'')+'\n  3. Policy only');
-    const target=await choice('Choose [1]: ',['1','2','3'],'1');
-    const agentFile=target==='1'?'AGENTS.md':target==='2'?'CLAUDE.md':null;
+    const hints={
+      'AGENTS.md':'Shared instructions', '.codex':'Codex', '.cursor':'Cursor', '.windsurf':'Windsurf',
+      '.claude':'Claude Code','CLAUDE.md':'Claude Code','.gemini':'Gemini CLI','GEMINI.md':'Gemini CLI',
+      '.github/copilot-instructions.md':'GitHub Copilot','.continue':'Continue (manual rules)',
+      '.aider.conf.yml':'Aider (--read AGENTS.md)','package.json':'Node project (use run)',
+      'pyproject.toml':'Python project (use run)','requirements.txt':'Python project (use run)'
+    };
+    const detected=new Set(existingFiles.map(f=>hints[f]).filter(Boolean));
+    write('\nProject hints only: '+([...detected].join(', ')||'none detected'));
+    const suggests=(...names)=>names.some(name=>existingFiles.includes(name));
+    if(suggests('.claude','CLAUDE.md'))write('  Claude Code: review CLAUDE.md and any imports first.');
+    if(suggests('.gemini','GEMINI.md'))write('  Gemini CLI: choose GEMINI.md for project context.');
+    if(suggests('.cursor','.windsurf','.codex','AGENTS.md'))write('  Share one AGENTS.md across tools that read it. Check for nested overrides.');
+    if(suggests('.github/copilot-instructions.md')&&github)write('  Copilot: review the existing repository instructions (option 5).');
+    if(suggests('.continue','.aider.conf.yml','requirements.txt','package.json','pyproject.toml'))
+      write('  For custom agents, choose policy only and connect run. Review manual editor rules separately.');
+    if(existingFiles.includes('SHABBAT.md')){
+      write('Existing SHABBAT.md left untouched. Its rules and coverage cannot be inferred safely.');
+      if(!/^y$/i.test(await input('Set up an independent policy after reviewing any conflicts? [y/N]: ')))throw CANCEL;
+    }
+    const files={'1':'AGENTS.md','2':'CLAUDE.md','3':null,'4':'GEMINI.md'};
+    if(github)files['5']='.github/copilot-instructions.md';
+    write('\nAdvisory instructions · choose one shared file or policy only');
+    for(const [key,file] of Object.entries(files)){
+      write('  '+key+'. '+(file||'Policy only')+(existingFiles.includes(file)?' (exists)':'')+
+        (key==='1'?' · Codex / compatible Cursor and Windsurf versions':''));
+    }
+    const agentFile=files[await choice('Choose [1]: ',Object.keys(files),'1')];
+    const plan=agentFile&&preview?preview(agentFile):null;
     write('\nHebcal will receive your location ID or ZIP, calendar choice and time settings.\n  Your extra buffers stay local. No telemetry.');
     if(await choice('Fetch calendar and preview? [y/N]: ',['y','Y','n','N'],'n').then(v=>v.toLowerCase())!=='y')throw CANCEL;
     let providerLocation;
@@ -68,8 +94,11 @@ export async function runWizard({ask,write=console.log,lookup=searchCities,fetch
     write('Buffers: '+options.before+' min before / '+options.after+' min after');
     upcoming.forEach((w,i)=>write((i?'Following blackout':'Next blackout')+' ('+timezone+'): '+fmt.format(w.start)+' → '+fmt.format(w.end)));
     write('Coverage through: '+policy.coverageEnd+'\nFiles: .shabbat-policy.json'+(agentFile?', '+agentFile:'')+'\nExisting schedules and tasks: unchanged. Native scheduler integration required for zero invocations.');
+    write('Create .shabbat-policy.json. Admission requires run. Durable recovery requires a queue.');
+    if(plan)write((plan.old===null?'Create ':plan.addition?'Append to ':'Keep unchanged ')+agentFile+plan.addition);
     if(await choice('Install this policy? [y/N]: ',['y','Y','n','N'],'n').then(v=>v.toLowerCase())!=='y')throw CANCEL;
-    await install(policy,agentFile);
+    await install(policy,agentFile,plan);
+    if(agentFile)write('Remove managed instructions outside observance: npx my-agents-keep-shabbat uninstall --agent-file '+agentFile);
     write('\n  Policy installed. שבת שלום ומבורך\n  Verify: npx my-agents-keep-shabbat check\n  Next: use plan to prepare one-time triggers and run to check admission.\n  Test deferral and recovery before enabling your scheduler.\n  Keep the local policy and queue out of public repositories.\n  https://github.com/hankified/my-agents-keep-shabbat\n');
     write('  Save privately for your next calendar refresh (outside observance):\n  npx my-agents-keep-shabbat refresh '+(options.zip?'--zip '+options.zip:'--geonameid '+options.geonameid+' '+(options.israel?'--israel':'--diaspora'))+' --before '+options.before+' --after '+options.after+(options.candles!==undefined?' --candles '+options.candles:'')+(options.havdalah!==undefined?' --havdalah '+options.havdalah:'')+'\n');
     return 0;
